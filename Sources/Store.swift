@@ -52,6 +52,7 @@ final class PlannerStore: ObservableObject {
             loadFailed = true
             storageError = "Der lokale Plan konnte nicht gelesen werden. Die vorhandene Datei wurde erhalten."
         }
+        if data.calendarOptions.remindersEnabled == true { CalendarAlerts.update(data) }
         if bridge != nil {
             timer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.checkSchedule() }
@@ -68,12 +69,13 @@ final class PlannerStore: ObservableObject {
         if !FileManager.default.fileExists(atPath: file.path) { updateReal { _ in } }
     }
 
-    private func update(_ body: (inout Workspace) -> Void) {
+    @discardableResult
+    func update(_ body: (inout Workspace) -> Void) -> Bool {
         if isDemo {
             body(&demoData)
-        } else {
-            updateReal(body)
+            return true
         }
+        return updateReal(body)
     }
 
     @discardableResult
@@ -86,7 +88,9 @@ final class PlannerStore: ObservableObject {
         body(&copy)
         do {
             try WorkspaceFile.write(copy, to: file)
+            let calendarChanged = data.entries != copy.entries || data.calendarOptions != copy.calendarOptions
             data = copy
+            if calendarChanged { CalendarAlerts.update(copy) }
             return true
         } catch {
             storageError = "Takt konnte den Plan nicht speichern. Prüfe den freien Speicher und die Schreibrechte."
@@ -94,30 +98,81 @@ final class PlannerStore: ObservableObject {
         }
     }
 
-    func save(_ entry: Entry, followUps: [Entry] = []) {
-        update { workspace in
+    @discardableResult
+    func save(_ entry: Entry, followUps: [Entry] = [], relations: (Set<UUID>, Set<UUID>)? = nil,
+              occurrenceOf: (UUID, Date)? = nil) -> Bool {
+        guard let newLinks = validatedLinks(for: entry, relations: relations) else { return false }
+        if let occurrenceOf, !current.entries.contains(where: { $0.id == occurrenceOf.0 }) {
+            storageError = "Die Terminserie ist nicht mehr im Plan."
+            return false
+        }
+        return update { workspace in
+            if let (seriesID, occurrence) = occurrenceOf,
+               let index = workspace.entries.firstIndex(where: { $0.id == seriesID }) {
+                var event = workspace.entries[index].event ?? CalendarEventData()
+                event.excludedDates = (event.excludedDates ?? []) + [occurrence]
+                workspace.entries[index].event = event
+            }
             if let index = workspace.entries.firstIndex(where: { $0.id == entry.id }) {
                 workspace.entries[index] = entry
             } else {
                 workspace.entries.append(entry)
             }
+            workspace.taskLinks = newLinks
             appendFollowUps(followUps, to: &workspace)
         }
     }
 
-    func remove(_ entry: Entry) { update { $0.entries.removeAll { $0.id == entry.id } } }
+    private func validatedLinks(for entry: Entry, relations: (Set<UUID>, Set<UUID>)?) -> [TaskLink]? {
+        if let goal = entry.goalID, !current.planGoals.contains(where: { $0.id == goal }) {
+            storageError = "Das ausgewählte Ziel ist nicht mehr im Plan."
+            return nil
+        }
+        let existing = current.links
+        if entry.kind != .task { return existing.filter { $0.predecessor != entry.id && $0.successor != entry.id } }
+        guard let (before, after) = relations else { return existing }
+        let tasks = Set(entries.filter { $0.kind == .task }.map(\.id))
+        guard before.isSubset(of: tasks), after.isSubset(of: tasks) else {
+            storageError = "Eine verknüpfte Aufgabe ist nicht mehr im Plan."
+            return nil
+        }
+        let additional = before.map { TaskLink(predecessor: $0, successor: entry.id) }
+            + after.map { TaskLink(predecessor: entry.id, successor: $0) }
+        var result = existing.filter { $0.predecessor != entry.id && $0.successor != entry.id }
+        for link in additional {
+            guard !TaskLink.wouldCreateCycle(link, in: result) else {
+                storageError = "Die Aufgabenverknüpfungen würden einen Kreis bilden."
+                return nil
+            }
+            result.append(link)
+        }
+        return result
+    }
+
+    func remove(_ entry: Entry) {
+        update { workspace in
+            workspace.entries.removeAll { $0.id == entry.id }
+            workspace.taskLinks = workspace.links.filter { $0.predecessor != entry.id && $0.successor != entry.id }
+            workspace.canvasPositions?.removeValue(forKey: entry.id)
+        }
+    }
+
+    func completionBlockers(_ entry: Entry) -> [String] {
+        let requirements = entry.detail?.requirements.filter { !$0.done }.map(\.title) ?? []
+        let predecessors = Set(current.links.filter { $0.successor == entry.id }.map(\.predecessor))
+        return requirements + entries.filter { predecessors.contains($0.id) && $0.completed == nil }.map { "Vorher: " + $0.title }
+    }
 
     func complete(_ entry: Entry, overrideRequirements: Bool = false) {
+        guard entry.completed != nil || overrideRequirements || completionBlockers(entry).isEmpty else { return }
         update { workspace in
             guard let index = workspace.entries.firstIndex(where: { $0.id == entry.id }) else { return }
-            if !overrideRequirements && workspace.entries[index].completed == nil &&
-                workspace.entries[index].detail?.requirements.contains(where: { !$0.done }) == true { return }
             if workspace.entries[index].completed != nil {
                 workspace.entries[index].completed = nil
                 return
             }
             workspace.entries[index].completed = .now
-            guard let component = entry.recurrence.component, let due = entry.due else { return }
+            guard entry.kind == .task, let component = entry.recurrence.component, let due = entry.due else { return }
             let calendar = plannerCalendar
             let today = calendar.startOfDay(for: .now)
             var distance = max(1, calendar.dateComponents([component], from: due, to: today).value(for: component) ?? 1)
@@ -126,6 +181,11 @@ final class PlannerStore: ObservableObject {
                 distance += 1
                 guard let next = calendar.date(byAdding: component, value: distance, to: due) else { return }
                 nextDate = next
+            }
+            if entry.recurrence == .weekdays {
+                while calendar.isDateInWeekend(nextDate), let next = calendar.date(byAdding: .day, value: 1, to: nextDate) {
+                    nextDate = next
+                }
             }
             let existing = workspace.entries.contains {
                 $0.completed == nil && $0.id != entry.id && $0.title == entry.title && $0.project == entry.project && $0.due == nextDate
@@ -157,6 +217,11 @@ final class PlannerStore: ObservableObject {
     func removeProject(_ project: Project) {
         update { workspace in
             workspace.projects.removeAll { $0.id == project.id }
+            workspace.storedGoals = workspace.planGoals.map {
+                var goal = $0
+                if goal.project == project.id { goal.project = nil }
+                return goal
+            }
             for index in workspace.entries.indices where workspace.entries[index].project == project.id {
                 workspace.entries[index].project = nil
             }
@@ -166,8 +231,20 @@ final class PlannerStore: ObservableObject {
         }
     }
 
-    func resolve(_ proposal: Suggestion, accepting entry: Entry?, followUps: [Entry] = []) {
-        update { workspace in
+    @discardableResult
+    func resolve(_ proposal: Suggestion, accepting entry: Entry?, followUps: [Entry] = [],
+                 relations: (Set<UUID>, Set<UUID>)? = nil) -> Bool {
+        let links: [TaskLink]
+        if let entry {
+            guard let result = validatedLinks(for: entry, relations: relations) else { return false }
+            links = result
+        } else { links = current.links }
+        if let id = proposal.targetEntryID, entry != nil,
+           !current.entries.contains(where: { $0.id == id && $0.completed == nil }) {
+            storageError = "Der Eintrag zu diesem Vorschlag ist nicht mehr offen."
+            return false
+        }
+        return update { workspace in
             guard workspace.suggestions.contains(where: { $0.id == proposal.id }) else { return }
             if let entry {
                 if let target = proposal.targetEntryID,
@@ -179,6 +256,7 @@ final class PlannerStore: ObservableObject {
                     storageError = "Der Eintrag zu diesem Vorschlag ist nicht mehr offen."
                     return
                 }
+                workspace.taskLinks = links
                 appendFollowUps(followUps, to: &workspace)
             }
             workspace.reviewed.insert(proposal.id)
@@ -246,10 +324,11 @@ final class PlannerStore: ObservableObject {
         let settings = data.settings
         let entries = data.entries
         let projects = data.projects
+        let memory = data.memoryState
         Task {
             let result = await Task.detached(priority: .utility) {
                 do {
-                    return try Analyzer.run(settings: settings, entries: entries, projects: projects, now: .now)
+                    return try Analyzer.run(settings: settings, entries: entries, projects: projects, now: .now, memory: memory)
                 } catch {
                     return AnalysisResult(suggestions: [], count: 0, errors: [error.localizedDescription])
                 }
@@ -332,8 +411,9 @@ final class PlannerStore: ObservableObject {
             let entries = data.entries + data.suggestions.map(\.entry)
             let projects = data.projects
             let focuses = data.settings.focusAreas.filter(\.enabled).map(\.name)
+            let memory = data.memoryState
             let result = await Task.detached(priority: .utility) {
-                FileAnalysis.analyze(document, entries: entries, projects: projects, focuses: focuses)
+                FileAnalysis.analyze(document, entries: entries, projects: projects, focuses: focuses, memory: memory)
             }.value
             updateReal { workspace in
                 let current = workspace.files

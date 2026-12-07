@@ -45,7 +45,8 @@ enum FileAnalysis {
                             sha256: hash, sourceURL: target)
     }
 
-    static func analyze(_ file: ImportedFile, entries: [Entry], projects: [Project], focuses: [String]) -> FileAnalysisResult {
+    static func analyze(_ file: ImportedFile, entries: [Entry], projects: [Project], focuses: [String],
+                        memory: WorkspaceMemory = WorkspaceMemory()) -> FileAnalysisResult {
         var document = file
         var suggestions: [Suggestion] = []
         do {
@@ -58,7 +59,7 @@ enum FileAnalysis {
                 let batch = Array(sources[index..<min(index + 4, sources.count)])
                 do {
                     let result = try Analyzer.codex(sources: batch, entries: entries + suggestions.map(\.entry),
-                                                    projects: projects, focuses: focuses, now: .now, document: true)
+                                                    projects: projects, focuses: focuses, now: .now, document: true, memory: memory)
                     let proposed = result.suggestions.compactMap {
                         Analyzer.proposal(for: $0, from: batch, projects: projects, focuses: focuses, entries: entries)
                     }

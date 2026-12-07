@@ -22,7 +22,7 @@ struct TaktApp: App {
 }
 
 enum Destination: Equatable {
-    case today, inbox, upcoming, calendar, proposals, files, completed, sources
+    case today, inbox, upcoming, calendar, goals, proposals, files, completed, sources
     case project(UUID)
 
     var symbol: String {
@@ -31,6 +31,7 @@ enum Destination: Equatable {
         case .inbox: "tray"
         case .upcoming: "calendar.badge.clock"
         case .calendar: "calendar"
+        case .goals: "scope"
         case .proposals: "text.magnifyingglass"
         case .files: "tray.and.arrow.down"
         case .completed: "checkmark.circle"
@@ -45,6 +46,7 @@ enum Destination: Equatable {
         case .inbox: "Eingang"
         case .upcoming: "Demnächst"
         case .calendar: "Kalender"
+        case .goals: "Ziel-Canvas"
         case .proposals: "Vorschläge"
         case .files: "Dateien"
         case .completed: "Erledigt"
@@ -55,13 +57,15 @@ enum Destination: Equatable {
 }
 
 enum PlannerSheet: Identifiable {
-    case entry(Entry, Suggestion?)
+    case entry(Entry, Suggestion?, initialPredecessors: Set<UUID> = [], occurrenceOf: (UUID, Date)? = nil)
+    case readOnlyEvent(CalendarOccurrence)
     case project(Project)
 
-    var id: UUID {
+    var id: String {
         switch self {
-        case .entry(let entry, _): entry.id
-        case .project(let project): project.id
+        case .entry(let entry, _, _, _): "entry-\(entry.id.uuidString)"
+        case .readOnlyEvent(let occurrence): "event-\(occurrence.id)"
+        case .project(let project): "project-\(project.id.uuidString)"
         }
     }
 }
@@ -69,7 +73,10 @@ enum PlannerSheet: Identifiable {
 struct PlannerView: View {
     @ObservedObject var store: PlannerStore
     @State private var destination: Destination = .today
+    @State private var lastTaskDestination: Destination = .today
+    @State private var settingsSection: SettingsSection = .sources
     @State private var sheet: PlannerSheet?
+    @State private var recurringOccurrence: CalendarOccurrence?
     @State private var filter = ""
     @State private var showCompleted = false
     @State private var blockedEntry: Entry?
@@ -78,7 +85,6 @@ struct PlannerView: View {
     @State private var now = Date.now
     @FocusState private var searchFocus: Bool
     @State private var selectedDay = plannerCalendar.startOfDay(for: .now)
-    @State private var selectedMonth = plannerCalendar.startOfDay(for: .now)
     private let ticker = Timer.publish(every: 45, on: .main, in: .common).autoconnect()
 
     private var calendar: Calendar { plannerCalendar }
@@ -86,12 +92,28 @@ struct PlannerView: View {
     private var open: [Entry] { store.entries.filter { $0.completed == nil } }
     private var late: [Entry] { open.filter { $0.kind == .task && ($0.due ?? .distantFuture) < today }.sorted(by: ordered) }
     private var todayTasks: [Entry] { open.filter { $0.kind == .task && isDate($0.due, today) }.sorted(by: ordered) }
-    private var todayAppointments: [Entry] { open.filter { $0.kind == .appointment && isDate($0.due, today) }.sorted(by: ordered) }
+    private var todayAppointments: [CalendarOccurrence] {
+        let cal = store.current.calendarOptions.calendar
+        let start = cal.startOfDay(for: now)
+        let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        return CalendarEngine.occurrences(in: DateInterval(start: start, end: end),
+                                          entries: store.entries,
+                                          layers: store.current.calendarLayers,
+                                          preferences: store.current.calendarOptions)
+            .filter { $0.entry.kind == .appointment }
+    }
     private var search: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var inbox: [Entry] { open.filter { $0.due == nil && $0.project == nil } }
     private var currentProject: Project? {
         guard case .project(let id) = destination else { return nil }
         return store.project(id)
+    }
+    private var isTaskMode: Bool {
+        guard search.isEmpty else { return false }
+        switch destination {
+        case .today, .inbox, .upcoming, .project: return true
+        default: return false
+        }
     }
 
     var body: some View {
@@ -101,29 +123,7 @@ struct PlannerView: View {
             VStack(spacing: 0) {
                 toolbar
                 Rectangle().fill(Tone.line).frame(height: 1)
-                GeometryReader { proxy in
-                    let split = destination == .today && search.isEmpty && proxy.size.width >= 818
-                    HStack(spacing: 0) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 24) {
-                                header
-                                mainContent
-                                if destination == .today && search.isEmpty && !split { dayPanel(inline: true) }
-                            }
-                            .frame(maxWidth: 880, alignment: .leading)
-                            .padding(.horizontal, proxy.size.width >= 730 ? 38 : 28)
-                            .padding(.top, 34)
-                            .padding(.bottom, 32)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                        }
-                        if split {
-                            Rectangle().fill(Tone.line).frame(width: 1)
-                            ScrollView { dayPanel(inline: false) }
-                                .frame(width: 282)
-                                .background(Tone.panel)
-                        }
-                    }
-                }
+                workspaceBody
             }
         }
         .font(.system(size: 13))
@@ -132,14 +132,24 @@ struct PlannerView: View {
         .onReceive(ticker) { now = $0 }
         .sheet(item: $sheet) { item in
             switch item {
-            case .entry(let entry, let proposal):
+            case .entry(let entry, let proposal, let initialPredecessors, let occurrenceOf):
                 EntryEditor(entry: entry, proposal: proposal, projects: store.projects,
-                            existing: proposal == nil && store.entries.contains { $0.id == entry.id }) { saved, followUps in
-                    if let proposal { store.resolve(proposal, accepting: saved, followUps: followUps) }
-                    else { store.save(saved, followUps: followUps) }
+                            allEntries: store.entries, goals: store.current.planGoals, links: store.current.links,
+                            layers: store.current.calendarLayers, calendarPreferences: store.current.calendarOptions,
+                            initialPredecessors: initialPredecessors,
+                            existing: proposal == nil && occurrenceOf == nil && store.entries.contains { $0.id == entry.id }) { saved, followUps, relations in
+                    if let proposal {
+                        return store.resolve(proposal, accepting: saved, followUps: followUps, relations: relations)
+                    } else {
+                        return store.save(saved, followUps: followUps, relations: relations, occurrenceOf: occurrenceOf)
+                    }
                 } delete: {
                     store.remove(entry)
                 }
+            case .readOnlyEvent(let occurrence):
+                ReadOnlyEvent(occurrence: occurrence,
+                              layer: store.current.calendarLayers.first { $0.id == CalendarEngine.layerID(for: occurrence.entry) },
+                              preferences: store.current.calendarOptions)
             case .project(let project):
                 ProjectEditor(project: project, existing: store.project(project.id) != nil) { saved in
                     store.saveProject(saved)
@@ -155,15 +165,82 @@ struct PlannerView: View {
         )) {
             Button("OK") { store.storageError = nil }
         } message: { Text(store.storageError ?? "") }
-        .confirmationDialog("Voraussetzungen sind offen", isPresented: $confirmBlocked, titleVisibility: .visible) {
+        .confirmationDialog("Aufgabe noch blockiert", isPresented: $confirmBlocked, titleVisibility: .visible) {
             if let entry = blockedEntry {
-                Button("Voraussetzungen prüfen") { sheet = .entry(entry, nil) }
+                Button("Eintrag öffnen") { sheet = .entry(entry, nil) }
                 Button("Trotzdem abschließen") { store.complete(entry, overrideRequirements: true) }
-                Button("Eigene Entscheidung im Eintrag festhalten") { sheet = .entry(entry, nil) }
             }
             Button("Offen lassen", role: .cancel) {}
         } message: {
-            Text(blockedEntry?.detail?.requirements.filter { !$0.done }.map(\.title).joined(separator: "\n") ?? "")
+            Text(blockedEntry.map { store.completionBlockers($0).joined(separator: "\n") } ?? "")
+        }
+        .confirmationDialog("Terminserie bearbeiten", isPresented: Binding(
+            get: { recurringOccurrence != nil }, set: { if !$0 { recurringOccurrence = nil } }
+        ), titleVisibility: .visible, presenting: recurringOccurrence) { occurrence in
+            Button("Nur diesen Termin bearbeiten") { openSingleOccurrence(occurrence) }
+            Button("Gesamte Serie bearbeiten") { sheet = .entry(occurrence.entry, nil) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { occurrence in
+            Text("Möchtest du nur diesen Termin von „\(occurrence.entry.title)“ oder die gesamte Serie ändern?")
+        }
+    }
+
+    @ViewBuilder private var workspaceBody: some View {
+        if search.isEmpty && destination == .calendar {
+            CalendarWorkspaceView(
+                entries: store.entries,
+                layers: store.current.calendarLayers,
+                preferences: store.current.calendarOptions,
+                selection: $selectedDay,
+                changePreferences: { updated in store.changeCalendar { $0 = updated } },
+                setLayerVisible: { id, visible in store.setLayerVisible(id, visible) },
+                create: { date, timed in newCalendarEntry(on: date, timed: timed) },
+                edit: { entry in sheet = .entry(entry, nil) },
+                openSettings: { navigate(.sources, settings: .general) },
+                openCalendars: { navigate(.sources, settings: .calendars) },
+                editOccurrence: { occurrence in openCalendarOccurrence(occurrence) }
+            )
+        } else if search.isEmpty && destination == .goals {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                GoalCanvasView(
+                    store: store,
+                    openEntry: { entry in sheet = .entry(entry, nil) },
+                    createTask: { goalID, predecessorID in
+                        newCanvasTask(goalID: goalID, predecessorID: predecessorID)
+                    }
+                )
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 26)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if search.isEmpty && destination == .sources {
+            SettingsWorkspace(store: store, section: $settingsSection)
+        } else {
+            GeometryReader { proxy in
+                let split = destination == .today && search.isEmpty && proxy.size.width >= 818
+                HStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            header
+                            mainContent
+                            if destination == .today && search.isEmpty && !split { dayPanel(inline: true) }
+                        }
+                        .frame(maxWidth: 880, alignment: .leading)
+                        .padding(.horizontal, proxy.size.width >= 730 ? 38 : 28)
+                        .padding(.top, 34)
+                        .padding(.bottom, 32)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    if split {
+                        Rectangle().fill(Tone.line).frame(width: 1)
+                        ScrollView { dayPanel(inline: false) }
+                            .frame(width: 282)
+                            .background(Tone.panel)
+                    }
+                }
+            }
         }
     }
 
@@ -182,6 +259,7 @@ struct PlannerView: View {
                     nav(.inbox, count: inbox.count)
                     nav(.upcoming)
                     nav(.calendar)
+                    nav(.goals)
                     nav(.proposals, count: store.suggestions.count)
                     nav(.files)
                     nav(.completed)
@@ -258,6 +336,7 @@ struct PlannerView: View {
             .frame(width: 222, height: 33)
             .background(Tone.raised, in: RoundedRectangle(cornerRadius: 7))
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(searchFocus ? Tone.blue : Tone.line) }
+            mainViewSwitcher
             Spacer(minLength: 4)
             if store.isDemo {
                 Button {
@@ -286,6 +365,39 @@ struct PlannerView: View {
         }
         .padding(.horizontal, 24).frame(height: 64)
         .padding(.top, 10)
+    }
+
+    private var mainViewSwitcher: some View {
+        let tasksActive = isTaskMode
+        let calendarActive = search.isEmpty && destination == .calendar
+        return HStack(spacing: 2) {
+            switcherButton("Aufgaben", symbol: "checklist", active: tasksActive) {
+                navigate(lastTaskDestination)
+            }
+            switcherButton("Kalender", symbol: "calendar", active: calendarActive) {
+                navigate(.calendar)
+            }
+        }
+        .padding(3)
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tone.line).allowsHitTesting(false) }
+        .help("Zwischen Aufgabenansicht und Kalenderansicht wechseln")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Ansichtsumschalter")
+    }
+
+    private func switcherButton(_ title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? .white : Tone.ink)
+                .padding(.horizontal, 10)
+                .frame(height: 27)
+                .background(active ? Tone.action : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var header: some View {
@@ -318,10 +430,9 @@ struct PlannerView: View {
                 if inbox.isEmpty { empty("Der Eingang ist leer", message: "Aufgaben ohne Datum und Projekt erscheinen hier.", action: "Aufgabe hinzufügen") { newEntry(.task, due: nil, inbox: true) } }
                 else { entryList(inbox.sorted(by: ordered)) }
             case .upcoming: upcoming
-            case .calendar: calendarView
+            case .calendar, .goals, .sources: EmptyView()
             case .proposals: proposalContent
             case .files: FileDesk(store: store, openProposal: { sheet = .entry($0.entry, $0) }, initialSelection: requestedFile)
-            case .sources: SourcesView(store: store)
             case .completed:
                 let done = store.entries.filter { $0.completed != nil }.sorted { ($0.completed ?? .distantPast) > ($1.completed ?? .distantPast) }
                 if done.isEmpty { empty("Noch nichts abgehakt", message: "Erledigte Aufgaben und Termine bleiben hier auffindbar.") }
@@ -446,6 +557,9 @@ struct PlannerView: View {
                                 Text(project.name)
                             }
                         }
+                        if let goal = store.current.planGoals.first(where: { $0.id == entry.goalID }) {
+                            Label(goal.title, systemImage: "scope").foregroundStyle(Tone.pine)
+                        }
                         if let due = entry.due {
                             Text(dueLabel(entry, date: due))
                                 .foregroundStyle(due < today && entry.kind == .task && entry.completed == nil ? Tone.rust : Tone.muted)
@@ -454,6 +568,8 @@ struct PlannerView: View {
                         if entry.recurrence != .none { Image(systemName: "repeat").help(entry.recurrence.title).accessibilityLabel(entry.recurrence.title) }
                         if entry.detail?.requirements.contains(where: { !$0.done }) == true {
                             Label("Voraussetzung offen", systemImage: "checklist").foregroundStyle(Tone.rust)
+                        } else if entry.kind == .task && entry.completed == nil && !store.completionBlockers(entry).isEmpty {
+                            Label("Wartet auf Vorgänger", systemImage: "clock").foregroundStyle(Tone.ochre)
                         } else if entry.detail?.pending.isEmpty == false {
                             Label("Offene Rückfrage", systemImage: "questionmark.circle").foregroundStyle(Tone.blue)
                         }
@@ -489,7 +605,7 @@ struct PlannerView: View {
     }
 
     private func toggleComplete(_ entry: Entry) {
-        if entry.completed == nil && entry.detail?.requirements.contains(where: { !$0.done }) == true {
+        if entry.completed == nil && !store.completionBlockers(entry).isEmpty {
             blockedEntry = entry
             confirmBlocked = true
         } else {
@@ -514,8 +630,19 @@ struct PlannerView: View {
         return entry.timed ? "\(day), \(displayDate(date, "HH:mm"))" : day
     }
 
-    private func navigate(_ next: Destination) {
+    private func navigate(_ next: Destination, settings: SettingsSection? = nil) {
         filter = ""
+        switch next {
+        case .today, .inbox, .upcoming, .project:
+            lastTaskDestination = next
+        default:
+            break
+        }
+        if let settings {
+            settingsSection = settings
+        } else if next == .sources && destination != .sources {
+            settingsSection = .sources
+        }
         destination = next
     }
 
@@ -524,11 +651,77 @@ struct PlannerView: View {
         entry.due = due ?? ((destination == .today && !inbox) ? today : nil)
         if destination == .calendar { entry.due = due ?? selectedDay }
         if kind == .appointment {
-            let day = entry.due ?? today
-            entry.due = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+            let cal = store.current.calendarOptions.calendar
+            let day = entry.due ?? cal.startOfDay(for: now)
+            let hour = max(0, min(23, store.current.calendarOptions.startHour))
+            let start = cal.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
+            entry.due = start
             entry.timed = true
+            entry.event = CalendarEventData(end: start.addingTimeInterval(3600), calendarID: CalendarLayer.mainID)
         }
         sheet = .entry(entry, nil)
+    }
+
+    private func newCalendarEntry(on date: Date, timed: Bool) {
+        let cal = store.current.calendarOptions.calendar
+        var entry = Entry(kind: .appointment, due: date, timed: timed, duration: 60)
+        if timed {
+            entry.event = CalendarEventData(end: date.addingTimeInterval(3600), calendarID: CalendarLayer.mainID)
+        } else {
+            let stored = CalendarEngine.moveDay(date, from: cal, to: plannerCalendar)
+            entry.due = stored
+            entry.event = CalendarEventData(
+                end: plannerCalendar.date(byAdding: .day, value: 1, to: stored),
+                calendarID: CalendarLayer.mainID
+            )
+        }
+        sheet = .entry(entry, nil)
+    }
+
+    private func newCanvasTask(goalID: UUID?, predecessorID: UUID?) {
+        var entry = Entry(kind: .task, project: store.current.planGoals.first(where: { $0.id == goalID })?.project)
+        entry.goalID = goalID
+        sheet = .entry(entry, nil, initialPredecessors: predecessorID.map { [$0] } ?? [])
+    }
+
+    private func openCalendarOccurrence(_ occurrence: CalendarOccurrence) {
+        let layerID = CalendarEngine.layerID(for: occurrence.entry)
+        let layer = store.current.calendarLayers.first { $0.id == layerID }
+        if layer?.kind == .holidays || layer?.kind == .external {
+            sheet = .readOnlyEvent(occurrence)
+            return
+        }
+        if occurrence.entry.kind == .appointment && occurrence.entry.recurrence != .none {
+            recurringOccurrence = occurrence
+            return
+        }
+        sheet = .entry(occurrence.entry, nil)
+    }
+
+    private func openSingleOccurrence(_ occurrence: CalendarOccurrence) {
+        let cal = store.current.calendarOptions.calendar
+        var single = occurrence.entry
+        single.id = UUID()
+        single.recurrence = .none
+        var event = single.event ?? CalendarEventData()
+        event.recurrenceSpec = nil
+        event.repeatUntil = nil
+        event.excludedDates = nil
+        event.externalUID = nil
+        if single.timed {
+            single.due = occurrence.start
+            event.end = occurrence.end
+            single.duration = max(5, Int(round(occurrence.end.timeIntervalSince(occurrence.start) / 60)))
+            single.event = event
+            sheet = .entry(single, nil, occurrenceOf: (occurrence.entry.id, occurrence.start))
+        } else {
+            let storedStart = CalendarEngine.moveDay(occurrence.start, from: cal, to: plannerCalendar)
+            let storedEnd = CalendarEngine.moveDay(occurrence.end, from: cal, to: plannerCalendar)
+            single.due = storedStart
+            event.end = storedEnd
+            single.event = event
+            sheet = .entry(single, nil, occurrenceOf: (occurrence.entry.id, storedStart))
+        }
     }
 
     private func sectionTitle(_ title: String, count: Int? = nil, color: Color = Tone.ink) -> some View {
@@ -579,7 +772,7 @@ extension PlannerView {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(todayAppointments) { entry in appointmentRow(entry) }
+                        ForEach(todayAppointments) { occurrence in appointmentRow(occurrence) }
                     }
                 }
                 Button { newEntry(.appointment, due: today) } label: {
@@ -660,16 +853,17 @@ extension PlannerView {
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Tone.line).allowsHitTesting(false) }
     }
 
-    private func appointmentRow(_ entry: Entry) -> some View {
+    private func appointmentRow(_ occurrence: CalendarOccurrence) -> some View {
+        let entry = occurrence.entry
+        let cal = store.current.calendarOptions.calendar
         let project = store.project(entry.project)
-        let ink = project.map { Tone.project($0.color) } ?? Tone.blue
-        let date = entry.due ?? today
-        let end = calendar.date(byAdding: .minute, value: entry.duration, to: date) ?? date
+        let layer = store.current.calendarLayers.first { $0.id == CalendarEngine.layerID(for: entry) }
+        let ink = project.map { Tone.project($0.color) } ?? Tone.project(layer?.color ?? 0)
         return Button {
-            sheet = .entry(entry, nil)
+            openCalendarOccurrence(occurrence)
         } label: {
             HStack(alignment: .top, spacing: 9) {
-                Text(entry.timed ? displayDate(date, "HH:mm") : "Ganzt.")
+                Text(entry.timed ? displayDate(occurrence.start, "HH:mm", timeZone: cal.timeZone) : "Ganzt.")
                     .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Tone.muted)
                     .frame(width: 37, alignment: .trailing).padding(.top, 1)
                 VStack(spacing: 0) {
@@ -678,78 +872,19 @@ extension PlannerView {
                 }.padding(.top, 3).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
-                    Text([entry.timed ? "bis \(displayDate(end, "HH:mm"))" : "Ganztägig", project?.name].compactMap { $0 }.joined(separator: " · "))
+                    Text([entry.timed ? "bis \(displayDate(occurrence.end, "HH:mm", timeZone: cal.timeZone))" : "Ganztägig", project?.name ?? layer?.name]
+                        .compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 10)).foregroundStyle(Tone.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 3).padding(.top, 2).multilineTextAlignment(.leading)
         }.buttonStyle(RowStyle())
+        .environment(\.timeZone, cal.timeZone)
     }
 
     private func pickDay(_ date: Date) {
         selectedDay = date
-        selectedMonth = date
         navigate(.calendar)
-    }
-
-    private var calendarView: some View {
-        let month = calendar.dateInterval(of: .month, for: selectedMonth)!
-        let start = calendar.dateInterval(of: .weekOfYear, for: month.start)!.start
-        let end = calendar.dateInterval(of: .weekOfYear, for: month.end.addingTimeInterval(-1))!.end
-        let numberOfDays = calendar.dateComponents([.day], from: start, to: end).day ?? 35
-        let items = open.filter { isDate($0.due, selectedDay) }.sorted(by: ordered)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 5), count: 7)
-        return VStack(alignment: .leading, spacing: 17) {
-            HStack {
-                sectionTitle(displayDate(selectedMonth, "MMMM yyyy"))
-                Button("Heute") { pickDay(today) }.buttonStyle(ActionStyle(compact: true))
-                Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left").frame(width: 25, height: 26) }
-                    .buttonStyle(RowStyle()).accessibilityLabel("Vorheriger Monat")
-                Button { shiftMonth(1) } label: { Image(systemName: "chevron.right").frame(width: 25, height: 26) }
-                    .buttonStyle(RowStyle()).accessibilityLabel("Nächster Monat")
-            }
-            LazyVGrid(columns: columns, spacing: 5) {
-                ForEach(Array(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].enumerated()), id: \.offset) { _, day in
-                    Text(day).font(.system(size: 11, weight: .medium)).foregroundStyle(Tone.muted).padding(.bottom, 4)
-                }
-                ForEach(0..<numberOfDays, id: \.self) { offset in
-                    let date = calendar.date(byAdding: .day, value: offset, to: start) ?? start
-                    let active = isDate(date, selectedDay)
-                    let count = open.filter { isDate($0.due, date) }.count
-                    Button { selectedDay = date; selectedMonth = date } label: {
-                        VStack(spacing: 5) {
-                            Text(displayDate(date, "d")).font(.system(size: 13, weight: active ? .semibold : .medium))
-                                .foregroundStyle(active ? Tone.blue : month.contains(date) ? Tone.ink : Tone.muted)
-                            Text(count > 0 ? "\(count)" : " ").font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(Tone.blue)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(isDate(date, today) ? Tone.blue : Tone.line) }
-                    }.buttonStyle(RowStyle(selected: active))
-                    .accessibilityLabel(displayDate(date, "EEEE, d. MMMM"))
-                    .accessibilityValue("\(count) Einträge")
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                }
-            }
-            HStack {
-                sectionTitle(displayDate(selectedDay, "EEEE, d. MMMM"), count: items.count)
-                Button { newEntry(.appointment, due: selectedDay) } label: { Label("Termin", systemImage: "plus") }
-                    .buttonStyle(ActionStyle(compact: true))
-            }.padding(.top, 7)
-            if items.isEmpty {
-                empty("Keine Einträge", message: "Für diesen Tag sind keine Aufgaben oder Termine geplant.")
-            } else {
-                entryList(items)
-            }
-        }
-    }
-
-    private func shiftMonth(_ step: Int) {
-        let first = calendar.dateInterval(of: .month, for: selectedMonth)?.start ?? selectedMonth
-        if let date = calendar.date(byAdding: .month, value: step, to: first) {
-            selectedMonth = date
-            selectedDay = date
-        }
     }
 
     private var proposalContent: some View {

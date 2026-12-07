@@ -9,10 +9,10 @@ var plannerCalendar: Calendar {
     return calendar
 }
 
-func displayDate(_ date: Date, _ format: String) -> String {
+func displayDate(_ date: Date, _ format: String, timeZone: TimeZone = berlin) -> String {
     let formatter = DateFormatter()
     formatter.locale = german
-    formatter.timeZone = berlin
+    formatter.timeZone = timeZone
     formatter.dateFormat = format
     return formatter.string(from: date)
 }
@@ -38,23 +38,26 @@ enum Priority: String, Codable, CaseIterable {
 }
 
 enum RepeatRule: String, Codable, CaseIterable {
-    case none, daily, weekly, monthly
+    case none, daily, weekdays, weekly, monthly, yearly
 
     var title: String {
         switch self {
         case .none: "Einmalig"
         case .daily: "Täglich"
+        case .weekdays: "Werktags (Mo–Fr)"
         case .weekly: "Wöchentlich"
         case .monthly: "Monatlich"
+        case .yearly: "Jährlich"
         }
     }
 
     var component: Calendar.Component? {
         switch self {
         case .none: nil
-        case .daily: .day
+        case .daily, .weekdays: .day
         case .weekly: .weekOfYear
         case .monthly: .month
+        case .yearly: .year
         }
     }
 }
@@ -91,6 +94,8 @@ struct Entry: Identifiable, Codable, Equatable {
     var completed: Date?
     var origin: Origin?
     var detail: EntryDetail?
+    var event: CalendarEventData?
+    var goalID: UUID?
 }
 
 struct Suggestion: Identifiable, Codable, Equatable {
@@ -132,6 +137,19 @@ struct Workspace: Codable, Equatable {
     var lastScan: ScanStatus?
     var lastScheduledDay: String?
     var importedFiles: [ImportedFile]?
+    var calendarPreferences: CalendarPreferences?
+    var storedCalendarLayers: [CalendarLayer]?
+    var workspaceMemory: WorkspaceMemory?
+    var storedGoals: [Goal]?
+    var taskLinks: [TaskLink]?
+    var canvasPositions: [UUID: CanvasPoint]?
+
+    var calendarOptions: CalendarPreferences { calendarPreferences ?? CalendarPreferences() }
+    var calendarLayers: [CalendarLayer] { storedCalendarLayers ?? CalendarLayer.defaults }
+    var memoryState: WorkspaceMemory { workspaceMemory ?? WorkspaceMemory() }
+    var planGoals: [Goal] { storedGoals ?? [] }
+    var links: [TaskLink] { taskLinks ?? [] }
+    var positions: [UUID: CanvasPoint] { canvasPositions ?? [:] }
     var files: [ImportedFile] { importedFiles ?? [] }
     var hasSources: Bool { settings.hasSources || projects.contains { $0.connection?.activeSource == true } }
 }

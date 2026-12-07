@@ -8,11 +8,41 @@ struct EntryEditor: View {
     @State var entry: Entry
     @State private var confirmDelete = false
     @State private var followUps: [Entry] = []
+    @State private var predecessors: Set<UUID>
+    @State private var successors: Set<UUID>
     var proposal: Suggestion?
     var projects: [Project]
+    var allEntries: [Entry]
+    var goals: [Goal]
+    var links: [TaskLink]
+    var layers: [CalendarLayer]
+    var calendarPreferences: CalendarPreferences
     var existing: Bool
-    var save: (Entry, [Entry]) -> Void
+    var save: (Entry, [Entry], (Set<UUID>, Set<UUID>)) -> Bool
     var delete: () -> Void
+
+    init(entry: Entry, proposal: Suggestion? = nil, projects: [Project],
+         allEntries: [Entry] = [], goals: [Goal] = [], links: [TaskLink] = [],
+         layers: [CalendarLayer] = CalendarLayer.defaults,
+         calendarPreferences: CalendarPreferences = CalendarPreferences(),
+         initialPredecessors: Set<UUID> = [],
+         existing: Bool,
+         save: @escaping (Entry, [Entry], (Set<UUID>, Set<UUID>)) -> Bool,
+         delete: @escaping () -> Void) {
+        _entry = State(initialValue: entry)
+        _predecessors = State(initialValue: Set(links.filter { $0.successor == entry.id }.map(\.predecessor)).union(initialPredecessors))
+        _successors = State(initialValue: Set(links.filter { $0.predecessor == entry.id }.map(\.successor)))
+        self.proposal = proposal
+        self.projects = projects
+        self.allEntries = allEntries
+        self.goals = goals
+        self.links = links
+        self.layers = layers
+        self.calendarPreferences = calendarPreferences
+        self.existing = existing
+        self.save = save
+        self.delete = delete
+    }
 
     private var title: String {
         if proposal != nil { return "Vorschlag prüfen" }
@@ -45,18 +75,19 @@ struct EntryEditor: View {
                         Picker("Priorität", selection: $entry.priority) {
                             ForEach(Priority.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
-                    }
-                    Toggle(entry.kind == .task ? "Fälligkeitsdatum" : "Termin einplanen", isOn: hasDate)
-                    if entry.due != nil {
-                        Toggle("Mit Uhrzeit", isOn: $entry.timed)
-                        DatePicker(entry.kind == .task ? "Fällig am" : "Beginn", selection: due,
-                                   displayedComponents: entry.timed ? [.date, .hourAndMinute] : [.date])
-                        if entry.kind == .appointment && entry.timed {
-                            Stepper("Dauer: \(entry.duration) Min.", value: $entry.duration, in: 5...720, step: 5)
+                        Toggle("Fälligkeitsdatum", isOn: hasDate)
+                        if entry.due != nil {
+                            Toggle("Mit Uhrzeit", isOn: $entry.timed)
+                            DatePicker("Fällig am", selection: due,
+                                       displayedComponents: entry.timed ? [.date, .hourAndMinute] : [.date])
+                            Picker("Wiederholung", selection: $entry.recurrence) {
+                                ForEach(RepeatRule.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }
                         }
-                        Picker("Wiederholung", selection: $entry.recurrence) {
-                            ForEach(RepeatRule.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
+                        EntryRelationships(entryID: entry.id, entries: allEntries, goals: goals, links: links,
+                                           goalID: $entry.goalID, predecessors: $predecessors, successors: $successors)
+                    } else {
+                        EventFields(entry: $entry, layers: layers, preferences: calendarPreferences)
                     }
                     metadataSection
                     if let origin = entry.origin {
@@ -88,12 +119,19 @@ struct EntryEditor: View {
                     .disabled(entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 22).padding(.vertical, 14)
         }
-        .frame(width: 529, height: proposal != nil || entry.detail != nil ? 606 : 508)
+        .frame(width: 560, height: proposal != nil || entry.detail != nil || entry.kind == .appointment ? 640 : 540)
         .background(Tone.canvas).foregroundStyle(Tone.ink)
         .onAppear { if entry.detail?.pending.isEmpty != false { titleFocus = true } }
         .onChange(of: entry.kind) { _, value in
             if value == .appointment && entry.due == nil {
-                entry.due = plannerCalendar.startOfDay(for: .now)
+                let cal = calendarPreferences.calendar
+                let today = cal.startOfDay(for: .now)
+                let start = cal.date(bySettingHour: max(0, min(23, calendarPreferences.startHour)), minute: 0, second: 0, of: today) ?? today
+                entry.due = start
+                entry.timed = true
+                var event = entry.event ?? CalendarEventData()
+                if event.end == nil { event.end = start.addingTimeInterval(3600) }
+                entry.event = event
             }
         }
         .confirmationDialog("Eintrag löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -145,9 +183,10 @@ struct EntryEditor: View {
             }
             if !details.facts.isEmpty { FactsList(facts: details.facts) }
         }
-        DisclosureGroup("Ort, Anlass und Kontakt") {
+        let editableKinds: [FactKind] = entry.kind == .appointment ? [.occasion, .person, .phone, .email] : [.place, .occasion, .person, .phone, .email]
+        DisclosureGroup(entry.kind == .appointment ? "Anlass und Kontakt" : "Ort, Anlass und Kontakt") {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach([FactKind.place, .occasion, .person, .phone, .email], id: \.self) { kind in
+                ForEach(editableKinds, id: \.self) { kind in
                     TextField(kind.title, text: editableFact(kind)).textFieldStyle(.roundedBorder)
                 }
             }.padding(.top, 8)
@@ -181,8 +220,13 @@ struct EntryEditor: View {
     private func finish() {
         entry.title = String(entry.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(180))
         if !entry.timed, let date = entry.due { entry.due = plannerCalendar.startOfDay(for: date) }
-        save(entry, followUps)
-        dismiss()
+        if entry.kind == .appointment, entry.timed, let start = entry.due, let end = entry.event?.end, end > start {
+            entry.duration = max(5, Int(round(end.timeIntervalSince(start) / 60)))
+        }
+        let relations: (Set<UUID>, Set<UUID>) = entry.kind == .task ? (predecessors, successors) : ([], [])
+        if save(entry, followUps, relations) {
+            dismiss()
+        }
     }
 }
 
