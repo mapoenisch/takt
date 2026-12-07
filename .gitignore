@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+build/
+DerivedData/
+*.app/
+*.zip
+*.log
+.env
+.env.*
+Plan.json
+Imports/
+daily.request
+daily.status

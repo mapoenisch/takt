@@ -1,0 +1,336 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "suggestions",
+    "facts",
+    "issues"
+  ],
+  "properties": {
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "kind",
+          "title",
+          "date",
+          "time",
+          "duration",
+          "project",
+          "evidence",
+          "reason",
+          "focus",
+          "facts",
+          "issues",
+          "relatedEntry"
+        ],
+        "properties": {
+          "source": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "appointment"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "focus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "kind",
+                "value",
+                "evidence"
+              ],
+              "properties": {
+                "source": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "time",
+                    "place",
+                    "person",
+                    "phone",
+                    "email",
+                    "occasion",
+                    "deadline",
+                    "reference",
+                    "requirement",
+                    "other"
+                  ]
+                },
+                "value": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "kind",
+                "prompt",
+                "evidence",
+                "options",
+                "preferred"
+              ],
+              "properties": {
+                "source": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "question",
+                    "prerequisite",
+                    "notice"
+                  ]
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "title",
+                      "action",
+                      "date",
+                      "time",
+                      "task"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "record",
+                          "followUp",
+                          "useSlot",
+                          "leaveOpen"
+                        ]
+                      },
+                      "date": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "time": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "task": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "preferred": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "relatedEntry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "kind",
+          "value",
+          "evidence"
+        ],
+        "properties": {
+          "source": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "date",
+              "time",
+              "place",
+              "person",
+              "phone",
+              "email",
+              "occasion",
+              "deadline",
+              "reference",
+              "requirement",
+              "other"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "kind",
+          "prompt",
+          "evidence",
+          "options",
+          "preferred"
+        ],
+        "properties": {
+          "source": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "question",
+              "prerequisite",
+              "notice"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "action",
+                "date",
+                "time",
+                "task"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "record",
+                    "followUp",
+                    "useSlot",
+                    "leaveOpen"
+                  ]
+                },
+                "date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "task": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "preferred": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

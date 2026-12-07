@@ -1,0 +1,33 @@
+# Takt
+
+Takt ist eine native macOS-App für Aufgaben, Termine, Projekte und Fundstellen aus einem täglichen Codex-Quellencheck. Beim ersten Start ist eine gekennzeichnete Beispielansicht geöffnet. Mit **Mein Plan** wechselst du zu deinen Daten.
+
+## Quellen einrichten
+
+1. Öffne **Quellen & Check** und aktiviere **Apple Mail**. Dein E-Mail-Konto muss in Apple Mail eingerichtet sein. Das kann auch ein Gmail-Konto sein.
+2. Wähle bei Bedarf deinen **Obsidian-Ordner** oder einen **Projektordner** aus.
+3. Klicke **Jetzt prüfen**. macOS fragt beim ersten Mail-Zugriff nach der Automationsfreigabe. Unter **Vorschläge** siehst du die Fundstellen und entscheidest, welche du übernehmen willst.
+
+Takt vergleicht Posteingang und Gesendet der letzten 21 Tage anhand von Antwort-Headern. Ein Gespräch mit eigener Antwort und anschließender Rückantwort erhält mehr Gewicht. Werbung, Serienmails und generische LinkedIn-Einladungen werden herausgefiltert. Unter **Projektfokus** kannst du Jobsuche, Wohnungssuche und Prüfungsvorbereitung einzeln ein- oder ausschalten. Projekte im Plan fließen ebenfalls ein. Thematisch passende offizielle Einladungen können auch ohne vorherige Antwort wichtig sein.
+
+## Projekte und Symbole
+
+Mit **+** neben **Projekte** wählst du einen vorhandenen Dateiordner, ein GitHub-Repository, ein KI-Projekt oder ein freies Projekt. Für GitHub kannst du aus den Repositories deines angemeldeten GitHub-CLI-Kontos wählen oder Besitzer/Repository beziehungsweise einen Repository-Link eingeben. Ein KI-Projekt kann einen Anbieter, einen HTTPS-Projektlink und einen Arbeitsordner erhalten.
+
+Für Projekte mit Ordner oder Repository lässt sich der Quellencheck einzeln aktivieren. Takt liest daraus Markdown- und Textdateien beziehungsweise ausgewählte offene GitHub-Issues. Im Projekt kannst du den verknüpften Ordner oder Link öffnen. Die **Symbolbibliothek** lässt sich nach Namen und Kategorien durchsuchen. Gewählte Symbole erscheinen in der Seitenleiste.
+
+## Dateien und Entscheidungen
+
+Ziehe Dokumente oder Bilder auf **Dateien** oder wähle sie im Dateidialog aus. Unterstützt sind Markdown, Text, CSV, PDF, DOCX, DOC, RTF, ODT sowie gängige Bildformate wie PNG, JPG und HEIC. Google Docs lassen sich als DOCX- oder PDF-Export importieren. Für Bilder und Scan-PDFs nutzt Takt die Texterkennung von macOS. Bis zu 50 MB pro Datei und 40 PDF-Seiten werden berücksichtigt. Bei umfangreichen Dokumenten zeigt die App Teilimporte an.
+
+Die Dateiübersicht führt erkannte Angaben mit Beleg und gegebenenfalls Seite auf. Termine, Aufgaben und Aktualisierungen für bestehende Einträge erscheinen als Vorschläge. Rückfragen, Voraussetzungen und Hinweise zeigen zwei oder drei Optionen. Die empfohlene ist vorausgewählt und wird erst mit **Entscheidung anwenden** übernommen. Unter **Eigene Entscheidung** kannst du einen freien Text festhalten. Je nach Option wird beim Speichern eine Klärungsaufgabe angelegt. Offene Voraussetzungen werden beim Abschließen eines Eintrags nochmals angezeigt.
+
+Codex erhält für die Analyse Textauszüge. Importdateien werden lokal unter `~/Library/Application Support/Takt/Imports` gespeichert. Termine und Aufgaben speichert Takt lokal unter `~/Library/Application Support/Takt/Plan.json`. Der Kalender zeigt die Einträge aus Takt. Der Quellencheck liest und analysiert, er sendet keine E-Mails.
+
+Der tägliche Lauf im zugehörigen Codex-Chat beginnt um 08:30 Uhr Berliner Zeit. Für den Hintergrundstart müssen der Mac und Codex für lokale Ausführung verfügbar sein. Bei verpasstem Start holt Takt den Lauf nach, wenn du die App am selben Tag öffnest. Solange keine Quelle verbunden ist oder der Schalter unter **Quellen & Check** aus ist, überspringt Takt die Analyse. Wenn du das ursprüngliche App-Bundle verschiebst, muss der Pfad des Automationsaufrufs angepasst werden.
+
+## Lokal bauen
+
+Auf einem Mac mit Swift und installiertem macOS-SDK baut `./build.sh` ein lokal signiertes App-Bundle unter `build/Takt.app`. Das Skript akzeptiert optional einen Zielpfad und den Ordner für die Verbindung zur Codex-Automation. Für einen eigenen Zeitplan rufst du `./run-daily.sh <App-Bundle> <Ablaufordner>` mit dem beim Build angegebenen Ablaufordner auf. Die Codex-CLI muss für den Quellencheck lokal installiert und angemeldet sein.
+
+Die Gestaltung verwendet die Prüfschritte von Impeccable und Unslop von Damir Sokolovsky (@heydamir).
