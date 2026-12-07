@@ -80,9 +80,18 @@ struct SymbolLibrary: View {
                 Button("Standardsymbol") { choose(nil) }.buttonStyle(ActionStyle(compact: true))
             }
             TextField("Symbole suchen", text: $filter).textFieldStyle(.roundedBorder).focused($searchFocus)
-            Picker("Kategorie", selection: $group) {
-                ForEach(Group.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden()
+            HStack(spacing: 3) {
+                ForEach(Group.allCases, id: \.self) { category in
+                    Button { group = category } label: {
+                        Text(category.rawValue)
+                            .font(.system(size: 11, weight: group == category ? .semibold : .medium))
+                            .foregroundStyle(group == category ? Tone.blue : Tone.muted)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 26)
+                    }.buttonStyle(RowStyle(selected: group == category))
+                        .accessibilityAddTraits(group == category ? .isSelected : [])
+                }
+            }.accessibilityLabel("Symbolkategorien")
             if matches.isEmpty {
                 Text("Keine Symbole gefunden.").foregroundStyle(Tone.muted)
                     .frame(maxWidth: .infinity, minHeight: 159)
