@@ -583,6 +583,7 @@ private struct CalendarTimeGrid: View {
     let select: (Date) -> Void
     let create: (Date, Bool) -> Void
 
+    @State private var scrollerInset: CGFloat = 0
     private let gutter: CGFloat = 66
     private let hourHeight: CGFloat = 57
     private let allDayRowHeight: CGFloat = 23
@@ -590,26 +591,32 @@ private struct CalendarTimeGrid: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let minimumWidth = gutter + CGFloat(dates.count) * 89
+            let minimumWidth = gutter + CGFloat(dates.count) * 89 + scrollerInset
             let width = max(minimumWidth, geometry.size.width)
-            let columnWidth = (width - gutter) / CGFloat(max(dates.count, 1))
             if minimumWidth > geometry.size.width + 0.1 {
                 ScrollView(.horizontal) {
-                    grid(columnWidth: columnWidth).frame(width: width, height: geometry.size.height)
+                    grid(width: width)
                 }
             } else {
-                grid(columnWidth: columnWidth)
+                grid(width: width)
             }
         }
-        .background(Tone.raised)
+        .background(Tone.canvas)
     }
 
-    private func grid(columnWidth: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            dayHeaders(columnWidth: columnWidth)
-            Rectangle().fill(Tone.line).frame(height: 1)
-            allDayLane(columnWidth: columnWidth)
-            Rectangle().fill(Tone.line).frame(height: 1)
+    private func grid(width: CGFloat) -> some View {
+        let contentWidth = width - scrollerInset
+        let columnWidth = (contentWidth - gutter) / CGFloat(max(dates.count, 1))
+        return VStack(alignment: .leading, spacing: hourHeight / 2) {
+            VStack(spacing: 0) {
+                dayHeaders(columnWidth: columnWidth)
+                Rectangle().fill(Tone.line).frame(height: 1)
+                allDayLane(columnWidth: columnWidth)
+                Rectangle().fill(Tone.line).frame(height: 1)
+            }
+            .frame(width: contentWidth, alignment: .leading)
+            .background(Tone.raised)
+
             ScrollViewReader { reader in
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: 0) {
@@ -620,10 +627,23 @@ private struct CalendarTimeGrid: View {
                     }
                     .padding(.top, 5)
                     .padding(.bottom, 8)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { geometry in
+                        max(0, width - geometry.size.width)
+                    } action: { inset in
+                        scrollerInset = inset
+                    }
                 }
                 .defaultScrollAnchor(.top)
                 .onAppear { startAtHour(reader) }
                 .onChange(of: preferences.startHour) { _, _ in startAtHour(reader) }
+            }
+            .frame(width: width)
+            .background(alignment: .leading) {
+                Tone.raised.frame(width: contentWidth)
+            }
+            .overlay(alignment: .topLeading) {
+                Rectangle().fill(Tone.line).frame(width: contentWidth, height: 1).allowsHitTesting(false)
             }
         }
     }

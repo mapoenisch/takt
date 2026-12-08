@@ -71,6 +71,10 @@ enum PlannerSheet: Identifiable {
 }
 
 struct PlannerView: View {
+    private enum MainView: Hashable {
+        case tasks, calendar
+    }
+
     @ObservedObject var store: PlannerStore
     @State private var destination: Destination = .today
     @State private var lastTaskDestination: Destination = .today
@@ -84,6 +88,7 @@ struct PlannerView: View {
     @State private var requestedFile: UUID?
     @State private var now = Date.now
     @FocusState private var searchFocus: Bool
+    @FocusState private var mainViewFocus: MainView?
     @State private var selectedDay = plannerCalendar.startOfDay(for: .now)
     private let ticker = Timer.publish(every: 45, on: .main, in: .common).autoconnect()
 
@@ -108,11 +113,12 @@ struct PlannerView: View {
         guard case .project(let id) = destination else { return nil }
         return store.project(id)
     }
-    private var isTaskMode: Bool {
-        guard search.isEmpty else { return false }
+    private var selectedMainView: MainView? {
+        guard search.isEmpty else { return nil }
         switch destination {
-        case .today, .inbox, .upcoming, .project: return true
-        default: return false
+        case .today, .inbox, .upcoming, .project: return .tasks
+        case .calendar: return .calendar
+        default: return nil
         }
     }
 
@@ -368,13 +374,11 @@ struct PlannerView: View {
     }
 
     private var mainViewSwitcher: some View {
-        let tasksActive = isTaskMode
-        let calendarActive = search.isEmpty && destination == .calendar
-        return HStack(spacing: 2) {
-            switcherButton("Aufgaben", symbol: "checklist", active: tasksActive) {
+        HStack(spacing: 2) {
+            switcherButton("Aufgaben", symbol: "checklist", view: .tasks) {
                 navigate(lastTaskDestination)
             }
-            switcherButton("Kalender", symbol: "calendar", active: calendarActive) {
+            switcherButton("Kalender", symbol: "calendar", view: .calendar) {
                 navigate(.calendar)
             }
         }
@@ -384,10 +388,14 @@ struct PlannerView: View {
         .help("Zwischen Aufgabenansicht und Kalenderansicht wechseln")
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ansichtsumschalter")
+        .onChange(of: selectedMainView) { _, selection in
+            if mainViewFocus != nil { mainViewFocus = selection }
+        }
     }
 
-    private func switcherButton(_ title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func switcherButton(_ title: String, symbol: String, view: MainView, action: @escaping () -> Void) -> some View {
+        let active = selectedMainView == view
+        return Button(action: action) {
             Label(title, systemImage: symbol)
                 .font(.system(size: 12, weight: active ? .semibold : .medium))
                 .foregroundStyle(active ? .white : Tone.ink)
@@ -397,6 +405,7 @@ struct PlannerView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focused($mainViewFocus, equals: view)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
