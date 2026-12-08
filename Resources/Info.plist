@@ -13,7 +13,40 @@
   <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Text an Takt senden</string></dict>
+      <key>NSMessage</key><string>captureText</string>
+      <key>NSSendTypes</key><array><string>public.utf8-plain-text</string></array>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Dokument zur Takt-Analyse</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.plain-text</string><string>net.daringfireball.markdown</string>
+        <string>com.adobe.pdf</string><string>org.openxmlformats.wordprocessingml.document</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>de.marcpoenisch.takt.task</string>
+      <key>UTTypeDescription</key><string>Takt-Aufgabe</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict>
+  </array>
   <key>NSAppleEventsUsageDescription</key>
   <string>Takt liest auf deinen Wunsch aktuelle Gespräche aus dem Apple-Mail-Posteingang und dem Ordner Gesendet für Codex-Vorschläge.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Takt zeigt Termine aus deinen ausgewählten Apple-Kalendern schreibgeschützt für die Planung an.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Takt übernimmt auf deinen Wunsch offene Erinnerungen aus einer ausgewählten Liste.</string>
 </dict>
 </plist>

@@ -18,6 +18,7 @@ struct AnalysisResult {
     var suggestions: [Suggestion]
     var count: Int
     var errors: [String]
+    var sourceChecks: [String: SourceCheckRun] = [:]
 }
 
 enum AnalysisProblem: LocalizedError {
@@ -70,13 +71,27 @@ enum Analyzer {
                     memory: WorkspaceMemory = WorkspaceMemory()) throws -> AnalysisResult {
         var sources: [SourceText] = []
         var errors: [String] = []
-        if settings.mail {
+        var sourceChecks: [String: SourceCheckRun] = [:]
+        var portal: [Suggestion] = []
+        func checked(_ kind: SourceKind, errors sourceErrors: [String]) {
+            let messages = sourceErrors.map { "\(kind.title) · \($0)" }
+            sourceChecks[kind.rawValue] = SourceCheckRun(date: now, errors: messages)
+            errors += messages
+        }
+        if settings.mail || settings.portalMailEnabled {
             do {
-                let (messages, unreadable) = try mail(now: now, focuses: settings.focusAreas.filter(\.enabled).map(\.name), projects: projects)
-                sources += messages
-                if unreadable > 0 { errors.append("Apple Mail · \(unreadable) Nachrichten konnten nicht gelesen werden.") }
+                let result = try mail(now: now, settings: settings, projects: projects)
+                if settings.mail {
+                    sources += result.sources
+                    checked(.mail, errors: unreadableMessages(result.unreadable))
+                }
+                if settings.portalMailEnabled {
+                    portal = result.portalRecords.map { $0.proposal() }
+                    checked(.portalMail, errors: unreadableMessages(result.portalUnreadable))
+                }
             } catch {
-                errors.append(error.localizedDescription)
+                if settings.mail { checked(.mail, errors: [error.localizedDescription]) }
+                if settings.portalMailEnabled { checked(.portalMail, errors: [error.localizedDescription]) }
             }
         }
         let active = projects.filter { $0.connection?.activeSource == true }
@@ -90,7 +105,8 @@ enum Analyzer {
             paths.insert(URL(fileURLWithPath: $0.0.path).resolvingSymlinksInPath().path).inserted
         }
         let folders = Array(uniqueFolders.prefix(12))
-        if uniqueFolders.count > folders.count { errors.append("Die ersten 12 Ordner wurden berücksichtigt.") }
+        var folderErrors: [String] = []
+        if uniqueFolders.count > folders.count { folderErrors.append("Die ersten 12 Ordner wurden berücksichtigt.") }
         let perFolder = max(1, 24 / max(folders.count, 1))
         for (folder, project) in folders {
             do {
@@ -100,33 +116,37 @@ enum Analyzer {
                     return item
                 }
             } catch {
-                errors.append("\(folder.name) · Ordner konnte nicht gelesen werden.")
+                folderErrors.append("\(folder.name) · Ordner konnte nicht gelesen werden.")
             }
         }
+        if !folders.isEmpty { checked(.folders, errors: folderErrors) }
         let repositoryProjects = active.filter { $0.connection?.repository != nil }
+        var repoErrors: [String] = []
         var loadedRepositories = Set<String>()
         for project in repositoryProjects.prefix(6) {
             guard let repo = project.connection?.repository, loadedRepositories.insert(repo.slug.lowercased()).inserted else { continue }
             do {
                 sources += try GitHubProjects.sources(for: repo, project: project.name)
             } catch {
-                errors.append("\(repo.slug) · \(error.localizedDescription)")
+                repoErrors.append("\(repo.slug) · \(error.localizedDescription)")
             }
         }
-        if repositoryProjects.count > 6 { errors.append("Die ersten sechs ausgewählten GitHub-Projekte wurden berücksichtigt.") }
-        guard !sources.isEmpty else { return AnalysisResult(suggestions: [], count: 0, errors: errors) }
-        do {
-            let focus = settings.focusAreas.filter(\.enabled).map(\.name)
-            let findings = try codex(sources: sources, entries: entries, projects: projects,
-                                     focuses: focus, now: now, memory: memory)
-            let suggestions = findings.suggestions.prefix(30).compactMap {
-                proposal(for: $0, from: sources, projects: projects, focuses: focus, entries: entries)
+        if repositoryProjects.count > 6 { repoErrors.append("Die ersten sechs ausgewählten GitHub-Projekte wurden berücksichtigt.") }
+        if !repositoryProjects.isEmpty { checked(.github, errors: repoErrors) }
+        var suggestions = portal
+        if !sources.isEmpty {
+            do {
+                let focus = settings.focusAreas.filter(\.enabled).map(\.name)
+                let findings = try codex(sources: sources, entries: entries, projects: projects,
+                                         focuses: focus, now: now, memory: memory)
+                suggestions += findings.suggestions.prefix(30).compactMap {
+                    proposal(for: $0, from: sources, projects: projects, focuses: focus, entries: entries)
+                }
+            } catch {
+                errors.append(error.localizedDescription)
             }
-            return AnalysisResult(suggestions: suggestions, count: sources.count, errors: errors)
-        } catch {
-            errors.append(error.localizedDescription)
-            return AnalysisResult(suggestions: [], count: sources.count, errors: errors)
         }
+        return AnalysisResult(suggestions: suggestions, count: sources.count + portal.count, errors: errors, sourceChecks: sourceChecks)
     }
 
     private struct MailResult: Decodable {
@@ -141,24 +161,42 @@ enum Analyzer {
         }
         var records: [Message]
         var unreadable: Int
+        var portalRecords: [PortalMailSignal]
+        var portalUnreadable: Int
     }
 
-    private static func mail(now: Date, focuses: [String], projects: [Project]) throws -> ([SourceText], Int) {
+    private static func unreadableMessages(_ count: Int) -> [String] {
+        guard count > 0 else { return [] }
+        return [count == 1 ? "Ein Postfach oder eine Nachricht konnte nicht gelesen werden."
+                : "\(count) Postfächer oder Nachrichten konnten nicht gelesen werden."]
+    }
+
+    private static func mail(now: Date, settings: Settings, projects: [Project]) throws
+        -> (sources: [SourceText], unreadable: Int, portalRecords: [PortalMailSignal], portalUnreadable: Int) {
         guard let script = Bundle.main.url(forResource: "Mail", withExtension: "js") else {
-            throw AnalysisProblem.message("Apple Mail · Das Leseskript fehlt.")
+            throw AnalysisProblem.message("Das Leseskript für Apple Mail fehlt.")
         }
         let cutoff = Int(now.addingTimeInterval(-21 * 24 * 3600).timeIntervalSince1970)
-        let options = try JSONSerialization.data(withJSONObject: ["focuses": focuses, "projects": projects.map(\.name)])
-        let result = try ProcessRunner.run(URL(fileURLWithPath: "/usr/bin/osascript"),
-                                           ["-l", "JavaScript", script.path, String(cutoff), String(decoding: options, as: UTF8.self)],
-                                           timeout: 135)
+        let options = try JSONSerialization.data(withJSONObject: [
+            "focuses": settings.focusAreas.filter(\.enabled).map(\.name), "projects": projects.map(\.name),
+            "generalMail": settings.mail, "portalMail": settings.portalMailEnabled
+        ])
+        let result: (status: Int32, data: Data, error: String)
+        do {
+            result = try ProcessRunner.run(URL(fileURLWithPath: "/usr/bin/osascript"),
+                ["-l", "JavaScript", script.path, String(cutoff), String(decoding: options, as: UTF8.self)], timeout: 135)
+        } catch {
+            throw AnalysisProblem.message("Apple Mail konnte nicht geprüft werden. \(error.localizedDescription)")
+        }
         guard result.status == 0 else {
             if result.error.contains("-1743") {
-                throw AnalysisProblem.message("Apple Mail · Erlaube Takt den Zugriff unter Datenschutz & Sicherheit → Automation.")
+                throw AnalysisProblem.message("Erlaube Takt den Zugriff auf Apple Mail unter Datenschutz & Sicherheit → Automation.")
             }
-            throw AnalysisProblem.message("Apple Mail · Posteingang nicht erreichbar. Prüfe, ob in Mail ein Konto eingerichtet ist.")
+            throw AnalysisProblem.message("Posteingang nicht erreichbar. Prüfe, ob in Apple Mail ein Konto eingerichtet ist.")
         }
-        let output = try JSONDecoder().decode(MailResult.self, from: result.data)
+        guard let output = try? JSONDecoder().decode(MailResult.self, from: result.data) else {
+            throw AnalysisProblem.message("Apple Mail hat ein unerwartetes Ergebnis geliefert. Starte Takt erneut und wiederhole den Check.")
+        }
         let records = output.records.filter { !$0.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let sources = records.map { item in
             let id = item.messageID.trimmingCharacters(in: CharacterSet(charactersIn: "<> \n"))
@@ -169,7 +207,7 @@ enum Analyzer {
                               received: item.received, text: item.body, link: link,
                               context: item.context, priority: item.priority)
         }
-        return (sources, output.unreadable)
+        return (sources, output.unreadable, output.portalRecords, output.portalUnreadable)
     }
 
     static func notes(in folder: SourceFolder, limit: Int) throws -> [SourceText] {
@@ -402,7 +440,9 @@ enum Analyzer {
                                    duration: min(720, max(5, finding.duration ?? 60)), project: project?.id)
         item.origin = origin
         item.detail = details
-        return Suggestion(id: id, entry: item, reason: clipped(finding.reason, to: 240), targetEntryID: target?.id, priorityHint: source.priority)
+        return Suggestion(id: id, entry: item, reason: clipped(finding.reason, to: 240), targetEntryID: target?.id,
+                          priorityHint: source.priority, sourceSection: source.section,
+                          sourceDate: source.received.flatMap(PortalMailSignal.receivedDate))
     }
 
     private static func normalized(_ value: String) -> String {

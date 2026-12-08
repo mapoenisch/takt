@@ -113,6 +113,9 @@ struct CalendarOccurrence: Identifiable {
     let entry: Entry
     let start: Date
     let end: Date
+
+    var isWorkBlock: Bool { entry.kind == .task && entry.workBlock != nil }
+    var isTimed: Bool { isWorkBlock || entry.timed }
 }
 
 enum CalendarEngine {
@@ -131,9 +134,9 @@ enum CalendarEngine {
         let calendar = preferences.calendar
         let visible = Set(layers.filter(\.visible).map(\.id))
         let planned = entries.filter {
-            $0.due != nil && visible.contains(layerID(for: $0)) &&
+            ($0.due != nil || ($0.kind == .task && $0.workBlock != nil)) && visible.contains(layerID(for: $0)) &&
             ($0.kind == .appointment || $0.completed == nil) &&
-            (preferences.showDeclined || $0.event?.status != .declined)
+            ($0.kind == .task || preferences.showDeclined || $0.event?.status != .declined)
         }
         let holidays = visible.contains(CalendarLayer.holidayID) ? holidayEntries(in: interval, calendar: calendar) : []
         return (planned + holidays).flatMap { occurrences(of: $0, in: interval, calendar: calendar) }
@@ -141,6 +144,11 @@ enum CalendarEngine {
     }
 
     static func occurrences(of entry: Entry, in interval: DateInterval, calendar: Calendar) -> [CalendarOccurrence] {
+        if entry.kind == .task, let block = entry.workBlock {
+            guard block.end > interval.start, block.start < interval.end else { return [] }
+            let id = "\(entry.id.uuidString):\(block.start.timeIntervalSinceReferenceDate)"
+            return [CalendarOccurrence(id: id, entry: entry, start: block.start, end: block.end)]
+        }
         guard let rawFirst = entry.due, let rawEnd = entry.effectiveEnd(calendar: entry.timed ? calendar : plannerCalendar) else { return [] }
         let allDay = !entry.timed && entry.kind == .appointment
         let first = allDay ? moveDay(rawFirst, from: plannerCalendar, to: calendar) : rawFirst
@@ -150,7 +158,8 @@ enum CalendarEngine {
             : max(1, calendar.dateComponents([.day], from: calendar.startOfDay(for: first),
                                              to: calendar.startOfDay(for: rawEnd)).day ?? 1)
         let duration = rawEnd.timeIntervalSince(rawFirst)
-        let exclusion = (entry.event?.excludedDates ?? []).map {
+        let excludedDates = entry.kind == .appointment ? entry.event?.excludedDates ?? [] : []
+        let exclusion = excludedDates.map {
             allDay ? moveDay($0, from: plannerCalendar, to: calendar) : $0
         }
         func occurrence(_ start: Date) -> CalendarOccurrence? {

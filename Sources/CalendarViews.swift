@@ -12,12 +12,15 @@ struct CalendarWorkspaceView: View {
     let openSettings: () -> Void
     var openCalendars: (() -> Void)? = nil
     var editOccurrence: ((CalendarOccurrence) -> Void)? = nil
+    var tasksToPlan: [Entry] = []
+    var planTask: ((UUID, Date?) -> Bool)? = nil
 
     @State private var miniMonth: Date?
     @State private var showSidebar = false
     @State private var showPeople = false
     @State private var peopleQuery = ""
     @State private var person: String?
+    @State private var showTaskTray = false
     private var calendar: Calendar { preferences.calendar }
     private var range: CalendarDateRange { CalendarDateRange(selection: selection, preferences: preferences) }
 
@@ -29,6 +32,7 @@ struct CalendarWorkspaceView: View {
             VStack(spacing: 0) {
                 toolbar(period, inlineSidebar: inlineSidebar)
                 Rectangle().fill(Tone.line).frame(height: 1)
+                if planTask != nil { taskTray }
                 HStack(spacing: 0) {
                     if inlineSidebar {
                         navigator
@@ -48,6 +52,31 @@ struct CalendarWorkspaceView: View {
                 self.person = nil
             }
         }
+    }
+
+    private var taskTray: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DisclosureGroup("Aufgaben einplanen", isExpanded: $showTaskTray) {
+                if tasksToPlan.isEmpty {
+                    Text("Keine offenen Aufgaben ohne Arbeitsblock.").foregroundStyle(Tone.muted)
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 8) {
+                            ForEach(tasksToPlan) { task in
+                                Button(task.title) { _ = planTask?(task.id, nil) }
+                                    .buttonStyle(ActionStyle(compact: true))
+                                    .draggable(TaskCalendarDrop(taskID: task.id))
+                                    .help("Ins Zeitraster ziehen oder Arbeitszeit öffnen")
+                            }
+                        }
+                    }
+                    .frame(height: 31)
+                }
+            }
+        }
+        .padding(.horizontal, 15).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tone.panel)
     }
 
     private func toolbar(_ period: CalendarDateRange, inlineSidebar: Bool) -> some View {
@@ -145,7 +174,7 @@ struct CalendarWorkspaceView: View {
             switch preferences.mode {
             case .day, .week, .custom:
                 CalendarTimeGrid(dates: period.dates, occurrences: occurrences, selection: selection, preferences: preferences,
-                                 appearance: appearance, select: openDay, create: create)
+                                 appearance: appearance, select: openDay, create: create, planTask: planTask)
             case .month:
                 CalendarMonthGrid(weeks: period.weeks, occurrences: occurrences, selection: selection, preferences: preferences,
                                   appearance: appearance, select: openDay, create: { create($0, false) })
@@ -334,7 +363,7 @@ struct CalendarWorkspaceView: View {
 
     private func agendaRow(_ occurrence: CalendarOccurrence, day: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Text(occurrence.entry.timed ? calendarTimeRange(occurrence, day: day, calendar: calendar) : "Ganztägig")
+            Text(occurrence.isTimed ? calendarTimeRange(occurrence, day: day, calendar: calendar) : "Ganztägig")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(Tone.muted)
                 .frame(width: 104, alignment: .leading)
@@ -582,6 +611,7 @@ private struct CalendarTimeGrid: View {
     let appearance: CalendarEntryAppearance
     let select: (Date) -> Void
     let create: (Date, Bool) -> Void
+    let planTask: ((UUID, Date?) -> Bool)?
 
     @State private var scrollerInset: CGFloat = 0
     private let gutter: CGFloat = 66
@@ -702,7 +732,7 @@ private struct CalendarTimeGrid: View {
     }
 
     private func allDayLane(columnWidth: CGFloat) -> some View {
-        let events = occurrences.filter { !$0.entry.timed }
+        let events = occurrences.filter { !$0.isTimed }
         let spans = CalendarDaySpan.place(events, dates: dates, calendar: calendar)
         let visibleRows = min(3, (spans.map(\.row).max() ?? -1) + 1)
         let hasOverflow = spans.contains { $0.row >= visibleRows }
@@ -764,7 +794,7 @@ private struct CalendarTimeGrid: View {
 
     private func dayColumn(_ date: Date, width: CGFloat) -> some View {
         let events = CalendarDateRange.dayOccurrences(occurrences, date: date, calendar: calendar)
-            .filter { $0.entry.timed }
+            .filter { $0.isTimed }
         let blocks = CalendarTimeBlock.place(events, date: date, calendar: calendar)
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
@@ -799,6 +829,10 @@ private struct CalendarTimeGrid: View {
         if let slot = CalendarDateRange.date(on: date, minute: minute, calendar: calendar) {
             CalendarEmptyCell(label: "Termin erstellen, \(calendarDate(slot, "EEEE, d. MMMM 'um' HH:mm", calendar: calendar))") {
                 create(slot, true)
+            }
+            .dropDestination(for: TaskCalendarDrop.self) { payloads, _ in
+                guard let payload = payloads.first else { return false }
+                return planTask?(payload.taskID, slot) ?? false
             }
         } else {
             Rectangle().fill(Tone.line.opacity(0.28))
@@ -883,7 +917,7 @@ private struct CalendarMonthGrid: View {
             guard let start = dates.first, let last = dates.last else { return false }
             return CalendarDateRange.intersects(occurrence, start: start, end: CalendarDateRange.nextDay(last, calendar: calendar))
         }
-        let spans = CalendarDaySpan.place(weekItems.filter { !$0.entry.timed }, dates: dates, calendar: calendar)
+        let spans = CalendarDaySpan.place(weekItems.filter { !$0.isTimed }, dates: dates, calendar: calendar)
         let chipRows = max(1, Int((height - chipsTop - 2) / chipRowHeight) - 1)
         return HStack(spacing: 0) {
             if preferences.showWeekNumbers, let first = dates.first {
@@ -956,7 +990,7 @@ private struct CalendarMonthGrid: View {
         let statuses = spans.filter { $0.columns.contains(column) }
         let occupied = Set(statuses.map(\.row))
         let openRows = (0..<chipRows).filter { !occupied.contains($0) }
-        let timed = CalendarDateRange.dayOccurrences(items.filter { $0.entry.timed }, date: date, calendar: calendar)
+        let timed = CalendarDateRange.dayOccurrences(items.filter { $0.isTimed }, date: date, calendar: calendar)
         let positioned = Array(zip(openRows, timed))
         let hidden = statuses.filter { $0.row >= chipRows }.map(\.occurrence) + Array(timed.dropFirst(positioned.count))
         ForEach(positioned, id: \.1.id) { row, occurrence in
@@ -1099,7 +1133,7 @@ private struct CalendarOverflow: View {
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(hidden) { occurrence in
-                            let time = occurrence.entry.timed ? calendarTimeRange(occurrence, day: date, calendar: calendar) : "Ganztägig"
+                            let time = occurrence.isTimed ? calendarTimeRange(occurrence, day: date, calendar: calendar) : "Ganztägig"
                             Button {
                                 presented = false
                                 appearance.open(occurrence)

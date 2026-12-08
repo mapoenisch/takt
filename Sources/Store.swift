@@ -14,10 +14,46 @@ final class PlannerStore: ObservableObject {
     var editingWeeklyMemory = false
     private var lastWeeklyAttempt: Date?
     @Published var storageError: String?
+    @Published var notificationStatus = NotificationStatus.disabled
+    private var lastNotificationRefresh: Date?
     private let file: URL
     private let bridge: URL?
     private var timer: Timer?
     private var loadFailed = false
+    @Published private var immediateScanStatus: ScanStatus?
+    @Published private var immediateDailyStatus: DailyCheckRun?
+    private var runningDaily = false
+
+    var sourceChecks: [SourceCheck] {
+        SourceKind.allCases.map { kind in
+            let last = data.sourceCheckRuns?[kind.rawValue]
+            let state: SourceCheckState
+            if !kind.isEnabled(in: data) { state = .paused }
+            else if scanning { state = .running }
+            else if last == nil { state = .pending }
+            else { state = last?.errors.isEmpty == true ? .connected : .failed }
+            return SourceCheck(id: kind.rawValue, title: kind.title, state: state, lastRun: last?.date,
+                               errors: state == .paused ? [] : last?.errors ?? [])
+        }
+    }
+
+    var lastSourceScan: ScanStatus? { immediateScanStatus ?? data.lastScan }
+
+    var dailyCheck: SourceCheck {
+        let run = immediateDailyStatus ?? data.dailyCheckRun
+        let state: SourceCheckState
+        if runningDaily { state = .running }
+        else if loadFailed { state = .failed }
+        else if !data.settings.daily || !data.hasSources || isDemo { state = .paused }
+        else if run?.outcome == .failed { state = .failed }
+        else if run?.outcome == .skipped { state = .paused }
+        else if run == nil { state = .pending }
+        else { state = .connected }
+        return SourceCheck(id: "daily", title: "Tagescheck", state: state, lastRun: run?.status.date,
+                           errors: run?.status.errors ?? [], detail: run?.status.summary)
+    }
+
+    var portalSuggestions: [Suggestion] { suggestions.filter(PortalMailSignal.isPortal) }
 
     var current: Workspace { isDemo ? demoData : data }
     var entries: [Entry] { current.entries }
@@ -56,10 +92,13 @@ final class PlannerStore: ObservableObject {
             loadFailed = true
             storageError = "Der lokale Plan konnte nicht gelesen werden. Die vorhandene Datei wurde erhalten."
         }
-        if data.calendarOptions.remindersEnabled == true { CalendarAlerts.update(data) }
+        if !isDemo && !loadFailed { refreshNotifications(force: true) }
         if bridge != nil || (testHome == nil && !args.contains("--demo")) {
             timer = Timer.scheduledTimer(withTimeInterval: bridge == nil ? 60 : 6, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.checkSchedule() }
+                Task { @MainActor in
+                    self?.refreshNotifications()
+                    self?.checkSchedule()
+                }
             }
         }
     }
@@ -71,6 +110,20 @@ final class PlannerStore: ObservableObject {
     func leaveDemo() {
         isDemo = false
         if !FileManager.default.fileExists(atPath: file.path) { updateReal { _ in } }
+        refreshNotifications(force: true)
+    }
+
+    func refreshNotifications(force: Bool = false) {
+        guard !isDemo, !loadFailed else { return }
+        let enabled = data.calendarOptions.remindersEnabled == true
+        let now = Date.now
+        guard force || (enabled && (lastNotificationRefresh.map { now.timeIntervalSince($0) >= 300 } ?? true))
+        else { return }
+        lastNotificationRefresh = now
+        if enabled, notificationStatus == .disabled { notificationStatus = .checking }
+        CalendarAlerts.update(data) { [weak self] status in
+            if self?.notificationStatus != status { self?.notificationStatus = status }
+        }
     }
 
     @discardableResult
@@ -92,14 +145,27 @@ final class PlannerStore: ObservableObject {
         body(&copy)
         do {
             try WorkspaceFile.write(copy, to: file)
+            let notificationsEnabled = data.calendarOptions.remindersEnabled == true || copy.calendarOptions.remindersEnabled == true
             let calendarChanged = data.entries != copy.entries || data.calendarOptions != copy.calendarOptions
             data = copy
-            if calendarChanged { CalendarAlerts.update(copy) }
+            if notificationsEnabled && calendarChanged { refreshNotifications(force: true) }
             return true
         } catch {
             storageError = "Takt konnte den Plan nicht speichern. Prüfe den freien Speicher und die Schreibrechte."
             return false
         }
+    }
+
+    @discardableResult
+    func scheduleTask(_ id: UUID, at start: Date, durationMinutes: Int? = nil) -> Bool {
+        guard let entry = entries.first(where: { $0.id == id && $0.kind == .task && $0.completed == nil }) else {
+            storageError = "Die Aufgabe ist nicht mehr offen."
+            return false
+        }
+        let minutes = max(1, durationMinutes ?? entry.suggestedWorkDuration)
+        var scheduled = entry
+        scheduled.workBlock = TaskWorkBlock(start: start, durationMinutes: minutes)
+        return save(scheduled)
     }
 
     @discardableResult
@@ -168,7 +234,8 @@ final class PlannerStore: ObservableObject {
     }
 
     func complete(_ entry: Entry, overrideRequirements: Bool = false) {
-        guard entry.completed != nil || overrideRequirements || completionBlockers(entry).isEmpty else { return }
+        guard let entry = entries.first(where: { $0.id == entry.id }),
+              entry.completed != nil || overrideRequirements || completionBlockers(entry).isEmpty else { return }
         update { workspace in
             guard let index = workspace.entries.firstIndex(where: { $0.id == entry.id }) else { return }
             if workspace.entries[index].completed != nil {
@@ -199,6 +266,10 @@ final class PlannerStore: ObservableObject {
                 next.id = UUID()
                 next.completed = nil
                 next.due = nextDate
+                next.workBlock = nil
+                next.followUp = nil
+                let relativeReminders = next.taskReminders?.filter { $0.schedule.followsDeadline } ?? []
+                next.taskReminders = relativeReminders.isEmpty ? nil : relativeReminders
                 workspace.entries.append(next)
             }
         }
@@ -213,7 +284,7 @@ final class PlannerStore: ObservableObject {
                 workspace.projects.append(project)
             }
             if !hadSources && workspace.hasSources {
-                workspace.lastScheduledDay = displayDate(.now, "yyyy-MM-dd")
+                workspace.dailyCheckRun = .skipped(reason: "Ersteinrichtung · Warte auf deinen ersten manuellen Check.")
             }
         }
     }
@@ -235,46 +306,110 @@ final class PlannerStore: ObservableObject {
         }
     }
 
+    func entryForProposalReview(_ proposal: Suggestion) -> Entry {
+        guard let id = proposal.targetEntryID,
+              var entry = current.entries.first(where: { $0.id == id && $0.completed == nil }) else {
+            return proposal.entry
+        }
+        entry.origin = proposal.entry.origin ?? entry.origin
+        if let proposed = proposal.entry.detail {
+            var detail = entry.detail ?? EntryDetail()
+            detail.facts = ExtractedFact.distinct(detail.facts + proposed.facts)
+            let requirements = Set(detail.requirements.map { $0.title.lowercased() })
+            detail.requirements += proposed.requirements.filter { !requirements.contains($0.title.lowercased()) }
+            let prompts = Set(detail.pending.map(\.prompt) + detail.answers.map(\.prompt))
+            detail.pending += proposed.pending.filter { !prompts.contains($0.prompt) }
+            detail.focus = proposed.focus ?? detail.focus
+            entry.detail = detail
+        }
+        return entry
+    }
+
     @discardableResult
     func resolve(_ proposal: Suggestion, accepting entry: Entry?, followUps: [Entry] = [],
                  relations: (Set<UUID>, Set<UUID>)? = nil) -> Bool {
+        guard let currentProposal = current.suggestions.first(where: { $0.id == proposal.id }) else {
+            storageError = "Dieser Vorschlag ist nicht mehr offen."
+            return false
+        }
+        var targetIndex: Int?
         let links: [TaskLink]
         if let entry {
+            if let target = currentProposal.targetEntryID {
+                guard entry.id == target,
+                      let index = current.entries.firstIndex(where: { $0.id == target && $0.completed == nil }) else {
+                    storageError = "Der Eintrag zu diesem Vorschlag ist nicht mehr offen."
+                    return false
+                }
+                targetIndex = index
+            } else if current.entries.contains(where: { $0.id == entry.id }) {
+                storageError = "Dieser Eintrag ist bereits im Plan."
+                return false
+            }
             guard let result = validatedLinks(for: entry, relations: relations) else { return false }
             links = result
         } else { links = current.links }
-        if let id = proposal.targetEntryID, entry != nil,
-           !current.entries.contains(where: { $0.id == id && $0.completed == nil }) {
-            storageError = "Der Eintrag zu diesem Vorschlag ist nicht mehr offen."
-            return false
-        }
         return update { workspace in
-            guard workspace.suggestions.contains(where: { $0.id == proposal.id }) else { return }
             if let entry {
-                if let target = proposal.targetEntryID,
-                   let index = workspace.entries.firstIndex(where: { $0.id == target && $0.completed == nil }) {
+                if let index = targetIndex {
                     workspace.entries[index] = entry
-                } else if proposal.targetEntryID == nil {
-                    workspace.entries.append(entry)
                 } else {
-                    storageError = "Der Eintrag zu diesem Vorschlag ist nicht mehr offen."
-                    return
+                    workspace.entries.append(entry)
                 }
                 workspace.taskLinks = links
                 appendFollowUps(followUps, to: &workspace)
             }
-            workspace.reviewed.insert(proposal.id)
-            workspace.suggestions.removeAll { $0.id == proposal.id }
+            workspace.reviewed.insert(currentProposal.id)
+            workspace.suggestions.removeAll { $0.id == currentProposal.id }
+        }
+    }
+
+    func acceptProposalDirectly(_ id: String, now: Date = .now) -> Bool {
+        guard let proposal = current.suggestions.first(where: { $0.id == id }) else {
+            storageError = "Dieser Vorschlag ist nicht mehr offen."
+            return false
+        }
+        guard proposal.isAvailable(at: now), proposal.canAcceptDirectly else {
+            storageError = "Öffne den Vorschlag zur Prüfung oder hole ihn zurück in die Warteschlange."
+            return false
+        }
+        var entry = proposal.entry
+        entry.title = String(entry.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(180))
+        if !entry.timed, let date = entry.due { entry.due = plannerCalendar.startOfDay(for: date) }
+        return resolve(proposal, accepting: entry)
+    }
+
+    func setProposalDeferral(_ id: String, until: Date?) -> Bool {
+        guard let index = current.suggestions.firstIndex(where: { $0.id == id }) else {
+            storageError = "Dieser Vorschlag ist nicht mehr offen."
+            return false
+        }
+        return update { $0.suggestions[index].deferredUntil = until }
+    }
+
+    func restoreDiscardedProposal(_ proposal: Suggestion) -> Bool {
+        guard current.reviewed.contains(proposal.id),
+              !current.suggestions.contains(where: { $0.id == proposal.id }),
+              proposal.targetEntryID != nil || !current.entries.contains(where: { $0.id == proposal.entry.id }) else {
+            storageError = "Dieser Vorschlag kann nicht wiederhergestellt werden."
+            return false
+        }
+        return update { workspace in
+            workspace.reviewed.remove(proposal.id)
+            workspace.suggestions.append(proposal)
         }
     }
 
     func changeSettings(_ mutate: (inout Settings) -> Void) {
         updateReal {
             let hadSources = $0.hasSources
+            let wasDaily = $0.settings.daily
             mutate(&$0.settings)
             if !hadSources && $0.hasSources {
                 // Initial setup is followed by the user-controlled preview check.
-                $0.lastScheduledDay = displayDate(.now, "yyyy-MM-dd")
+                $0.dailyCheckRun = .skipped(reason: "Ersteinrichtung · Warte auf deinen ersten manuellen Check.")
+            } else if !wasDaily && $0.settings.daily && $0.dailyCheckRun?.outcome == .skipped {
+                $0.dailyCheckRun = nil
             }
         }
     }
@@ -298,29 +433,43 @@ final class PlannerStore: ObservableObject {
 
     func checkSchedule() {
         checkWeeklyMemory()
-        guard let bridge else { return }
-        let marker = bridge.appendingPathComponent("daily.request")
-        let today = displayDate(.now, "yyyy-MM-dd")
-        let requested = (try? marker.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        let decodableRequest = requested.map { displayDate($0, "yyyy-MM-dd") == today } ?? false
-        let scheduledTimePassed = displayDate(.now, "HHmm") >= "0830"
-        guard !scanning, !loadFailed, decodableRequest || scheduledTimePassed else { return }
-        if data.lastScheduledDay == today {
-            if decodableRequest {
-                let reason = data.lastScan.flatMap {
-                    displayDate($0.date, "yyyy-MM-dd") == today ? $0 : nil
-                } ?? ScanStatus(date: .now, summary: "Tagescheck für heute übersprungen", errors: [])
-                reportSchedule(reason)
-                try? FileManager.default.removeItem(at: marker)
-            }
-        } else if data.settings.daily, data.hasSources {
-            updateReal { $0.lastScheduledDay = today }
-            guard data.lastScheduledDay == today else { return }
-            scan(scheduled: true)
-        } else if decodableRequest {
-            reportSchedule(ScanStatus(date: .now, summary: data.settings.daily ? "Keine Quellen verbunden" : "Tagescheck pausiert", errors: []))
-            try? FileManager.default.removeItem(at: marker)
+        let now = Date.now
+        let today = displayDate(now, "yyyy-MM-dd")
+        let request = DailyCheckRequest.read(from: bridge, on: today)
+        guard !scanning, request != nil || displayDate(now, "HHmm") >= "0830" else { return }
+        let last = immediateDailyStatus ?? data.dailyCheckRun
+
+        if loadFailed {
+            guard request != nil || last?.day != today else { return }
+            let status = ScanStatus(date: now, summary: "Tagescheck fehlgeschlagen", errors: ["Der lokale Plan konnte nicht gelesen werden."])
+            let run = DailyCheckRun(day: today, outcome: .failed, status: status)
+            immediateDailyStatus = run
+            reportSchedule(run, request: request)
+            return
         }
+        if isDemo || !data.settings.daily || !data.hasSources {
+            let reason = isDemo ? "Tagescheck in der Beispielansicht pausiert"
+                : data.settings.daily ? "Tagescheck ohne verbundene Quellen übersprungen" : "Tagescheck pausiert"
+            if !isDemo, last?.day == today, last?.outcome == .completed {
+                reportSchedule(.skipped(at: now, reason: reason), request: request)
+                return
+            }
+            let run = (last?.day == today && last?.status.summary == reason ? last : nil)
+                ?? .skipped(at: now, reason: reason)
+            if !isDemo, run != last {
+                if updateReal({ $0.dailyCheckRun = run }) { immediateDailyStatus = nil }
+                else { immediateDailyStatus = run }
+            }
+            reportSchedule(run, request: request)
+            return
+        }
+        if let last, last.blocksRetry(on: today) {
+            reportSchedule(last, request: request)
+            return
+        }
+        // Failures can be retried from the app or by issuing another automation request.
+        guard request != nil || last?.day != today else { return }
+        scan(scheduled: true)
     }
 
     func setWeeklyMemoryEnabled(_ enabled: Bool) {
@@ -396,6 +545,11 @@ final class PlannerStore: ObservableObject {
 
     func scan(scheduled: Bool = false) {
         guard !scanning, !loadFailed, data.hasSources else { return }
+        let now = Date.now
+        let today = displayDate(now, "yyyy-MM-dd")
+        let dailyAttempt = immediateDailyStatus ?? data.dailyCheckRun
+        let completesDaily = scheduled || (data.settings.daily && dailyAttempt?.day == today && dailyAttempt?.outcome != .completed)
+        runningDaily = completesDaily
         scanning = true
         let settings = data.settings
         let entries = data.entries
@@ -404,12 +558,12 @@ final class PlannerStore: ObservableObject {
         Task {
             let result = await Task.detached(priority: .utility) {
                 do {
-                    return try Analyzer.run(settings: settings, entries: entries, projects: projects, now: .now, memory: memory)
+                    return try Analyzer.run(settings: settings, entries: entries, projects: projects, now: now, memory: memory)
                 } catch {
                     return AnalysisResult(suggestions: [], count: 0, errors: [error.localizedDescription])
                 }
             }.value
-            let fresh = newSuggestions(result.suggestions, in: data)
+            let fresh = Self.newSuggestions(result.suggestions, in: data)
             let summary: String
             if !result.errors.isEmpty && fresh.isEmpty {
                 summary = "Check mit Hinweisen beendet"
@@ -419,14 +573,25 @@ final class PlannerStore: ObservableObject {
                 summary = fresh.count == 1 ? "1 neuer Vorschlag" : "\(fresh.count) neue Vorschläge"
             }
             let status = ScanStatus(date: .now, summary: summary, errors: result.errors)
-            updateReal {
+            let run = DailyCheckRun(day: today, outcome: status.errors.isEmpty ? .completed : .failed, status: status)
+            let stored = updateReal {
                 $0.suggestions.append(contentsOf: fresh)
                 $0.lastScan = status
+                $0.sourceCheckRuns = ($0.sourceCheckRuns ?? [:]).merging(result.sourceChecks) { _, latest in latest }
+                if completesDaily {
+                    $0.dailyCheckRun = run
+                    if run.outcome == .completed { $0.lastScheduledDay = today }
+                }
             }
-            if scheduled {
-                reportSchedule(data.lastScan == status ? status : ScanStatus(date: .now, summary: "Speichern fehlgeschlagen", errors: ["Der lokale Plan war nicht beschreibbar."]))
-                if let bridge { try? FileManager.default.removeItem(at: bridge.appendingPathComponent("daily.request")) }
+            let writeError = ScanStatus(date: status.date, summary: "Speichern fehlgeschlagen",
+                                        errors: status.errors + ["Der lokale Plan war nicht beschreibbar."])
+            immediateScanStatus = stored ? nil : writeError
+            if completesDaily {
+                let receipt = stored ? run : DailyCheckRun(day: today, outcome: .failed, status: writeError)
+                immediateDailyStatus = stored ? nil : receipt
+                reportSchedule(receipt, request: DailyCheckRequest.read(from: bridge, on: today))
             }
+            runningDaily = false
             scanning = false
         }
     }
@@ -517,7 +682,7 @@ final class PlannerStore: ObservableObject {
                 var replacement = result.file
                 replacement.answers = previous.answers
                 workspace.importedFiles = current.map { $0.id == document.id ? replacement : $0 }
-                workspace.suggestions += newSuggestions(result.suggestions, in: workspace)
+                workspace.suggestions += Self.newSuggestions(result.suggestions, in: workspace)
             }
         }
     }
@@ -546,7 +711,7 @@ final class PlannerStore: ObservableObject {
         workspace.entries += followUps.filter { existing.insert($0.title.lowercased()).inserted }
     }
 
-    private func newSuggestions(_ suggestions: [Suggestion], in workspace: Workspace) -> [Suggestion] {
+    static func newSuggestions(_ suggestions: [Suggestion], in workspace: Workspace) -> [Suggestion] {
         var existing = Set(workspace.suggestions.map(\.id)).union(workspace.reviewed)
         func fingerprint(_ entry: Entry) -> String {
             let format = entry.timed ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd"
@@ -556,6 +721,7 @@ final class PlannerStore: ObservableObject {
         var keys = Set((workspace.entries + workspace.suggestions.map(\.entry)).map(fingerprint))
         return suggestions.compactMap { proposal in
             guard existing.insert(proposal.id).inserted else { return nil }
+            if PortalMailSignal.isPortal(proposal) { return proposal }
             if let target = proposal.targetEntryID {
                 guard workspace.entries.contains(where: { $0.id == target && $0.completed == nil }) else { return nil }
             } else {
@@ -567,11 +733,9 @@ final class PlannerStore: ObservableObject {
         }
     }
 
-    private func reportSchedule(_ status: ScanStatus) {
-        guard let bridge else { return }
-        let receipt = bridge.appendingPathComponent("daily.status")
-        // The schedule runner sees only status and counts. Evidence remains in the app.
-        let content = "\(displayDate(status.date, "yyyy-MM-dd HH:mm:ss"))\n\(status.summary)\n\(status.errors.count) Hinweise\n"
-        try? content.write(to: receipt, atomically: true, encoding: .utf8)
+    private func reportSchedule(_ run: DailyCheckRun, request: DailyCheckRequest?) {
+        guard let request else { return }
+        do { try request.writeReceipt(for: run) }
+        catch { storageError = "Takt konnte den Status des Tageschecks nicht an die Automation übermitteln." }
     }
 }

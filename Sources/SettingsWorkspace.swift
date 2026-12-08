@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, views, calendars, exchange, sources, memory, globalInstructions, projectInstructions
+    case general, views, calendars, apple, exchange, sources, memory, globalInstructions, projectInstructions
 
     var id: Self { self }
 
@@ -12,6 +12,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "Allgemein"
         case .views: "Ansichten"
         case .calendars: "Kalender"
+        case .apple: "Apple-Quellen"
         case .exchange: "Import und Export"
         case .sources: "Quellen und Checks"
         case .memory: "Gedächtnis"
@@ -25,6 +26,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .views: "rectangle.split.3x1"
         case .calendars: "calendar"
+        case .apple: "link"
         case .exchange: "arrow.up.arrow.down"
         case .sources: "tray.full"
         case .memory: "brain"
@@ -36,6 +38,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
 struct SettingsWorkspace: View {
     @ObservedObject var store: PlannerStore
+    @ObservedObject var apple: AppleSources
     @Binding var section: SettingsSection
     @State private var document: WorkspaceDocument?
     @State private var removal: Removal?
@@ -49,12 +52,13 @@ struct SettingsWorkspace: View {
     @State private var updatingReminders = false
     @State private var statuses: [SettingsSection: String] = [:]
 
-    init(store: PlannerStore, section: Binding<SettingsSection>) {
+    init(store: PlannerStore, apple: AppleSources, section: Binding<SettingsSection>) {
         self.store = store
+        self.apple = apple
         _section = section
     }
 
-    private let calendarSections: [SettingsSection] = [.general, .views, .calendars, .exchange]
+    private let calendarSections: [SettingsSection] = [.general, .views, .calendars, .apple, .exchange]
     private let analysisSections: [SettingsSection] = [.sources, .memory, .globalInstructions, .projectInstructions]
     private var memoryState: WorkspaceMemory { store.current.memoryState }
     private var layers: [CalendarLayer] { store.current.calendarLayers }
@@ -192,6 +196,7 @@ struct SettingsWorkspace: View {
                 case .general: generalSettings
                 case .views: viewSettings
                 case .calendars: calendarSettings
+                case .apple: AppleSourcesSettings(apple: apple, planner: store)
                 case .exchange: exchangeSettings
                 case .sources: SourcesView(store: store)
                 case .memory: memorySettings
@@ -224,10 +229,13 @@ struct SettingsWorkspace: View {
                 ForEach(0..<24) { hour in Text(String(format: "%02d:00", hour)).tag(hour) }
             }
             SettingsSeparator()
-            Toggle("Terminerinnerungen erlauben", isOn: Binding(
+            Toggle("Erinnerungen für Aufgaben und Termine erlauben", isOn: Binding(
                 get: { store.current.calendarOptions.remindersEnabled ?? false }, set: updateReminders
             ))
             .disabled(updatingReminders)
+            if !store.isDemo, store.current.calendarOptions.remindersEnabled == true || store.notificationStatus.isError {
+                note(store.notificationStatus.message)
+            }
         }
     }
 
@@ -378,7 +386,7 @@ struct SettingsWorkspace: View {
             }
             SettingsPanel {
                 Text("Gedächtnisdateien").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
-                if documents.isEmpty { note("Noch keine Gedächtnisdateien gespeichert.") }
+                if documents.isEmpty { note("Du hast noch keine eigenen Gedächtnisdateien hinzugefügt.") }
                 ForEach(documents) { item in
                     SettingsSeparator()
                     documentRow(item, existing: true)
@@ -482,9 +490,7 @@ struct SettingsWorkspace: View {
         updatingReminders = true
         statuses[.general] = nil
         Task {
-            if !(await store.setCalendarReminders(enabled)) {
-                statuses[.general] = "Erlaube Mitteilungen für Takt in den macOS-Systemeinstellungen und aktiviere die Erinnerungen erneut."
-            } else if (store.current.calendarOptions.remindersEnabled ?? false) != enabled {
+            if await store.setCalendarReminders(enabled), (store.current.calendarOptions.remindersEnabled ?? false) != enabled {
                 statuses[.general] = "Takt konnte die Einstellung für Erinnerungen nicht speichern."
             }
             updatingReminders = false

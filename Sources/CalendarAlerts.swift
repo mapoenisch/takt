@@ -1,67 +1,134 @@
 import Foundation
 import UserNotifications
 
+enum NotificationStatus: Equatable {
+    case disabled
+    case checking
+    case active(scheduled: Int, deferred: Int)
+    case unavailable(String)
+    case failed(String)
+
+    static let denied = Self.unavailable("Erlaube Mitteilungen für Takt in den macOS-Systemeinstellungen.")
+
+    var message: String {
+        switch self {
+        case .disabled: "Erinnerungen sind in Takt ausgeschaltet."
+        case .checking: "Takt prüft die Erinnerungen."
+        case let .active(scheduled, deferred):
+            if deferred > 0 {
+                "\(scheduled) Erinnerungen geplant. Takt plant beim nächsten Abgleich bis zu \(deferred) weitere ein."
+            } else if scheduled == 0 {
+                "Erinnerungen sind aktiv. Keine anstehenden Mitteilungen."
+            } else {
+                scheduled == 1 ? "Eine Erinnerung ist geplant." : "\(scheduled) Erinnerungen sind geplant."
+            }
+        case .unavailable(let message), .failed(let message): message
+        }
+    }
+
+    var isError: Bool {
+        switch self {
+        case .unavailable, .failed: true
+        default: false
+        }
+    }
+}
+
 @MainActor
 final class CalendarAlerts: NSObject, UNUserNotificationCenterDelegate {
     static let delegate = CalendarAlerts()
-    private static let prefix = "takt.event."
+    private static let signatureKey = "takt.reminder.signature"
     private static var pendingUpdate: Task<Void, Never>?
 
     private static var available: Bool {
-        Bundle.main.bundleIdentifier == "de.marcpoenisch.takt" &&
-            ProcessInfo.processInfo.environment["TAKT_TEST_DIRECTORY"] == nil
+        let process = ProcessInfo.processInfo
+        return Bundle.main.bundleIdentifier == "de.marcpoenisch.takt" &&
+            process.environment["TAKT_TEST_DIRECTORY"] == nil && !process.arguments.contains("--demo")
     }
 
-    static func authorize() async -> Bool {
-        guard available else { return false }
+    static func authorizationProblem() async -> NotificationStatus? {
+        guard available else { return .unavailable("Systemmitteilungen stehen in diesem Modus nicht zur Verfügung.") }
         let center = UNUserNotificationCenter.current()
         center.delegate = delegate
-        return (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        do {
+            return try await center.requestAuthorization(options: [.alert, .sound]) ? nil : .denied
+        } catch {
+            return .failed("macOS konnte die Freigabe für Erinnerungen nicht prüfen. \(error.localizedDescription)")
+        }
     }
 
-    static func update(_ workspace: Workspace) {
-        guard available else { return }
+    static func update(_ workspace: Workspace, report: @escaping (NotificationStatus) -> Void) {
+        let enabled = workspace.calendarOptions.remindersEnabled == true
+        guard available else {
+            report(enabled ? .unavailable("Systemmitteilungen stehen in diesem Modus nicht zur Verfügung.") : .disabled)
+            return
+        }
         let center = UNUserNotificationCenter.current()
         center.delegate = delegate
-        pendingUpdate?.cancel()
         let previous = pendingUpdate
+        previous?.cancel()
         pendingUpdate = Task {
             await previous?.value
             guard !Task.isCancelled else { return }
-            let old = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
+            let pending = await center.pendingNotificationRequests().filter { CalendarNotificationPlan.manages($0.identifier) }
             guard !Task.isCancelled else { return }
-            center.removePendingNotificationRequests(withIdentifiers: old.map(\.identifier))
-            guard workspace.calendarOptions.remindersEnabled == true else { return }
-            let authorization = await center.notificationSettings().authorizationStatus
-            guard [.authorized, .provisional].contains(authorization) else { return }
-
-            let now = Date.now
-            let calendar = workspace.calendarOptions.calendar
-            let end = calendar.date(byAdding: .day, value: 45, to: now) ?? now
-            let window = DateInterval(start: now, end: end)
-            let planned = workspace.entries.filter {
-                $0.kind == .appointment && $0.event?.status != .declined && $0.event?.reminderMinutes != nil
+            let signatures = Dictionary(uniqueKeysWithValues: pending.map {
+                ($0.identifier, $0.content.userInfo[signatureKey] as? [String] ?? [])
+            })
+            if !enabled {
+                center.removePendingNotificationRequests(withIdentifiers: Array(signatures.keys))
+                report(.disabled)
+                return
             }
-            let next = planned.flatMap { CalendarEngine.occurrences(of: $0, in: window, calendar: calendar) }
-                .compactMap { item -> (CalendarOccurrence, Date)? in
-                    guard let minutes = item.entry.event?.reminderMinutes, (0...10080).contains(minutes) else { return nil }
-                    let date = item.start.addingTimeInterval(-Double(minutes) * 60)
-                    return date > now ? (item, date) : nil
-                }
-                .sorted { $0.1 < $1.1 }
-            for (event, date) in next.prefix(48) {
+            let settings = await center.notificationSettings()
+            guard !Task.isCancelled else { return }
+            guard [.authorized, .provisional].contains(settings.authorizationStatus) else {
+                center.removePendingNotificationRequests(withIdentifiers: Array(signatures.keys))
+                report(.denied)
+                return
+            }
+
+            let plan = CalendarNotificationPlan.make(entries: workspace.entries, calendar: workspace.calendarOptions.calendar, now: .now)
+            let desired = Array(plan.prefix(CalendarNotificationPlan.maximumRequests))
+            let delta = CalendarNotificationPlan.reconcile(desired: desired, pending: signatures)
+            if !delta.removed.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(delta.removed)) }
+            var failures: [String] = []
+            for item in delta.updates {
                 guard !Task.isCancelled else { return }
-                let content = UNMutableNotificationContent()
-                content.title = event.entry.title
-                content.body = event.entry.eventPlace ?? "Termin in Takt"
-                content.sound = .default
-                var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-                parts.timeZone = calendar.timeZone
-                let request = UNNotificationRequest(identifier: prefix + event.id, content: content,
-                                                    trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
-                try? await center.add(request)
+                do {
+                    try await center.add(request(for: item))
+                } catch {
+                    // A rejected replacement must not leave the old reminder active.
+                    center.removePendingNotificationRequests(withIdentifiers: [item.identifier])
+                    failures.append("„\(item.title)“: \(error.localizedDescription)")
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if let first = failures.first {
+                report(.failed("\(failures.count) von \(desired.count) Erinnerungen konnten nicht geplant werden. \(first)"))
+            } else if settings.alertSetting == .disabled {
+                report(.unavailable("Mitteilungsbanner für Takt sind in den macOS-Systemeinstellungen deaktiviert."))
+            } else {
+                report(.active(scheduled: desired.count, deferred: plan.count - desired.count))
             }
         }
+    }
+
+    static func request(for item: PlannedNotification) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = item.title
+        content.body = item.body
+        content.sound = .default
+        content.userInfo[signatureKey] = item.signature
+        // UTC pins the intended instant even during the repeated hour at the end of DST.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let date = Date(timeIntervalSince1970: item.date.timeIntervalSince1970.rounded(.up))
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        parts.calendar = calendar
+        parts.timeZone = calendar.timeZone
+        return UNNotificationRequest(identifier: item.identifier, content: content,
+                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -72,8 +139,9 @@ final class CalendarAlerts: NSObject, UNUserNotificationCenterDelegate {
 
 extension PlannerStore {
     func setCalendarReminders(_ enabled: Bool) async -> Bool {
-        if enabled {
-            guard await CalendarAlerts.authorize() else { return false }
+        if enabled, !isDemo, let problem = await CalendarAlerts.authorizationProblem() {
+            notificationStatus = problem
+            return false
         }
         changeCalendar { $0.remindersEnabled = enabled }
         return true

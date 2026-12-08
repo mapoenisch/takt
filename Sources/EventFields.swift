@@ -43,7 +43,7 @@ struct EventFields: View {
                     }
                 }
                 if entry.event?.reminderMinutes != nil && preferences.remindersEnabled != true {
-                    Text("Aktiviere für Mitteilungen die Terminerinnerungen unter Einstellungen → Allgemein.")
+                    Text("Aktiviere für Mitteilungen die Erinnerungen unter Einstellungen → Allgemein.")
                         .font(.system(size: 11)).foregroundStyle(Tone.muted)
                 }
             }

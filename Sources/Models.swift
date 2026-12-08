@@ -96,6 +96,9 @@ struct Entry: Identifiable, Codable, Equatable {
     var detail: EntryDetail?
     var event: CalendarEventData?
     var goalID: UUID?
+    var workBlock: TaskWorkBlock?
+    var taskReminders: [TaskReminder]?
+    var followUp: TaskFollowUp?
 }
 
 struct Suggestion: Identifiable, Codable, Equatable {
@@ -104,15 +107,41 @@ struct Suggestion: Identifiable, Codable, Equatable {
     var reason: String
     var targetEntryID: UUID?
     var priorityHint: Int?
+    var sourceSection: String?
+    var sourceDate: Date?
+    var deferredUntil: Date?
+
+    func isAvailable(at date: Date) -> Bool {
+        deferredUntil.map { $0 <= date } ?? true
+    }
+
+    var canAcceptDirectly: Bool {
+        guard targetEntryID == nil, entry.completed == nil, entry.detail?.pending.isEmpty != false,
+              !entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let evidence = entry.origin?.evidence,
+              !evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if entry.kind == .appointment {
+            guard entry.due != nil else { return false }
+            return entry.timed || entry.detail?.facts.contains {
+                $0.kind == .time && $0.value.localizedCaseInsensitiveContains("ganztägig")
+            } == true
+        }
+        if entry.due == nil, entry.detail?.facts.contains(where: { $0.kind == .deadline }) == true {
+            return false
+        }
+        return !entry.timed || entry.due != nil
+    }
 }
 
 struct Settings: Codable, Equatable {
     var mail = false
+    var portalMail: Bool?
+    var portalMailEnabled: Bool { portalMail ?? false }
     var folders: [SourceFolder] = []
     var focus: [SearchFocus]?
     var focusAreas: [SearchFocus] { focus ?? SearchFocus.initial }
     var daily = true
-    var hasSources: Bool { mail || !folders.isEmpty }
+    var hasSources: Bool { mail || portalMailEnabled || !folders.isEmpty }
 }
 
 struct SourceFolder: Identifiable, Codable, Equatable {
@@ -136,6 +165,8 @@ struct Workspace: Codable, Equatable {
     var settings = Settings()
     var lastScan: ScanStatus?
     var lastScheduledDay: String?
+    var sourceCheckRuns: [String: SourceCheckRun]?
+    var dailyCheckRun: DailyCheckRun?
     var importedFiles: [ImportedFile]?
     var calendarPreferences: CalendarPreferences?
     var storedCalendarLayers: [CalendarLayer]?

@@ -1,14 +1,16 @@
 import AppKit
 import Combine
+import EventKit
 import SwiftUI
 
 @main
 struct TaktApp: App {
     @StateObject private var store = PlannerStore()
+    @NSApplicationDelegateAdaptor(CaptureService.self) private var captureService
 
     var body: some Scene {
         Window("Takt", id: "planner") {
-            PlannerView(store: store)
+            PlannerView(store: store, captureService: captureService)
                 .environment(\.locale, german)
                 .environment(\.calendar, plannerCalendar)
                 .environment(\.timeZone, berlin)
@@ -24,6 +26,7 @@ struct TaktApp: App {
 enum Destination: Equatable {
     case today, inbox, upcoming, calendar, goals, proposals, files, completed, sources
     case project(UUID)
+    case filtered(PlannerFilter)
 
     var symbol: String {
         switch self {
@@ -37,6 +40,7 @@ enum Destination: Equatable {
         case .completed: "checkmark.circle"
         case .sources: "slider.horizontal.3"
         case .project: "folder"
+        case .filtered(let filter): filter.symbol
         }
     }
 
@@ -52,17 +56,22 @@ enum Destination: Equatable {
         case .completed: "Erledigt"
         case .sources: "Quellen & Check"
         case .project: "Projekt"
+        case .filtered(let filter): filter.title
         }
     }
 }
 
 enum PlannerSheet: Identifiable {
+    case capture
+    case taskPlan(TaskPlanRequest)
     case entry(Entry, Suggestion?, initialPredecessors: Set<UUID> = [], occurrenceOf: (UUID, Date)? = nil)
     case readOnlyEvent(CalendarOccurrence)
     case project(Project)
 
     var id: String {
         switch self {
+        case .capture: "capture"
+        case .taskPlan(let request): "task-plan-\(request.id)"
         case .entry(let entry, _, _, _): "entry-\(entry.id.uuidString)"
         case .readOnlyEvent(let occurrence): "event-\(occurrence.id)"
         case .project(let project): "project-\(project.id.uuidString)"
@@ -76,7 +85,11 @@ struct PlannerView: View {
     }
 
     @ObservedObject var store: PlannerStore
+    @ObservedObject var captureService: CaptureService
+    @StateObject private var apple = AppleSources()
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var windowObserver = WindowZoomObserver()
+    @StateObject private var captureShortcut = CaptureShortcut()
     @State private var destination: Destination = .today
     @State private var lastTaskDestination: Destination = .today
     @State private var settingsSection: SettingsSection = .sources
@@ -84,9 +97,11 @@ struct PlannerView: View {
     @State private var recurringOccurrence: CalendarOccurrence?
     @State private var filter = ""
     @State private var showCompleted = false
+    @State private var showSourceDetails = false
     @State private var blockedEntry: Entry?
     @State private var confirmBlocked = false
     @State private var requestedFile: UUID?
+    @State private var pendingFiles: [URL] = []
     @State private var now = Date.now
     @FocusState private var searchFocus: Bool
     @FocusState private var mainViewFocus: MainView?
@@ -94,21 +109,27 @@ struct PlannerView: View {
     private let ticker = Timer.publish(every: 45, on: .main, in: .common).autoconnect()
 
     private var calendar: Calendar { plannerCalendar }
+    private var calendarLayers: [CalendarLayer] { store.current.calendarLayers + (store.isDemo ? [] : apple.layers) }
+    private var calendarEntries: [Entry] { store.entries + (store.isDemo ? [] : apple.events) }
     private var today: Date { calendar.startOfDay(for: now) }
     private var open: [Entry] { store.entries.filter { $0.completed == nil } }
-    private var late: [Entry] { open.filter { $0.kind == .task && ($0.due ?? .distantFuture) < today }.sorted(by: ordered) }
-    private var todayTasks: [Entry] { open.filter { $0.kind == .task && isDate($0.due, today) }.sorted(by: ordered) }
+    private var late: [Entry] { open.filter { $0.kind == .task && isLate($0) }.sorted(by: ordered) }
+    private var todayTasks: [Entry] {
+        open.filter { $0.kind == .task && !isLate($0) &&
+            (isDate($0.due, today) || isDate($0.workBlock?.start, today)) }.sorted(by: ordered)
+    }
     private var todayAppointments: [CalendarOccurrence] {
         let cal = store.current.calendarOptions.calendar
         let start = cal.startOfDay(for: now)
         let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
         return CalendarEngine.occurrences(in: DateInterval(start: start, end: end),
-                                          entries: store.entries,
-                                          layers: store.current.calendarLayers,
+                                          entries: calendarEntries,
+                                          layers: calendarLayers,
                                           preferences: store.current.calendarOptions)
             .filter { $0.entry.kind == .appointment }
     }
     private var search: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var activeProposals: [Suggestion] { store.suggestions.filter { $0.isAvailable(at: now) } }
     private var inbox: [Entry] { open.filter { $0.due == nil && $0.project == nil } }
     private var currentProject: Project? {
         guard case .project(let id) = destination else { return nil }
@@ -117,7 +138,7 @@ struct PlannerView: View {
     private var selectedMainView: MainView? {
         guard search.isEmpty else { return nil }
         switch destination {
-        case .today, .inbox, .upcoming, .project: return .tasks
+        case .today, .inbox, .upcoming, .project, .filtered: return .tasks
         case .calendar: return .calendar
         default: return nil
         }
@@ -137,11 +158,62 @@ struct PlannerView: View {
         .foregroundStyle(Tone.ink)
         .background(Tone.canvas)
         .background { WindowAccessor { windowObserver.attach(to: $0) } }
+        .onAppear { captureShortcut.register() }
+        .onAppear { apple.refresh(around: selectedDay) }
+        .onChange(of: selectedDay) { _, day in apple.refresh(around: day) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                apple.refresh(around: selectedDay, force: true)
+                store.refreshNotifications(force: true)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            apple.refresh(around: selectedDay, force: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: CaptureShortcut.requested)) { _ in
+            windowObserver.activate()
+            if sheet == nil { sheet = .capture }
+        }
         .onReceive(ticker) { now = $0 }
+        .onReceive(captureService.$text) { text in
+            if text != nil { navigate(.files) }
+        }
+        .onOpenURL { url in
+            guard url.isFileURL, !pendingFiles.contains(url) else { return }
+            pendingFiles.append(url)
+            navigate(.files)
+        }
+        .confirmationDialog("Dateien analysieren?", isPresented: Binding(
+            get: { !pendingFiles.isEmpty && !store.importing },
+            set: { if !$0 && !store.importing { pendingFiles = [] } }
+        ), titleVisibility: .visible) {
+            Button("Dateien analysieren") {
+                let urls = pendingFiles
+                pendingFiles = []
+                store.importFiles(urls)
+            }
+            Button("Abbrechen", role: .cancel) { pendingFiles = [] }
+        } message: {
+            Text(pendingFiles.map(\.lastPathComponent).joined(separator: "\n"))
+        }
         .sheet(item: $sheet) { item in
             switch item {
+            case .capture:
+                QuickCaptureView(projects: store.projects, project: currentProject?.id, save: { entry in
+                    guard store.save(entry) else { return false }
+                    if let project = entry.project { navigate(.project(project)) }
+                    else if isDate(entry.due, today) { navigate(.today) }
+                    else { navigate(entry.due == nil ? .inbox : .upcoming) }
+                    return true
+                }, openDetails: { sheet = .entry($0, nil) })
+            case .taskPlan(let request):
+                TaskPlanView(request: request, entries: calendarEntries, layers: calendarLayers,
+                             preferences: store.current.calendarOptions) { start, duration in
+                    store.scheduleTask(request.task.id, at: start, durationMinutes: duration)
+                }
             case .entry(let entry, let proposal, let initialPredecessors, let occurrenceOf):
-                EntryEditor(entry: entry, proposal: proposal, projects: store.projects,
+                EntryEditor(entry: proposal.map(store.entryForProposalReview) ?? entry,
+                            proposal: proposal, projects: store.projects,
                             allEntries: store.entries, goals: store.current.planGoals, links: store.current.links,
                             layers: store.current.calendarLayers, calendarPreferences: store.current.calendarOptions,
                             initialPredecessors: initialPredecessors,
@@ -156,7 +228,7 @@ struct PlannerView: View {
                 }
             case .readOnlyEvent(let occurrence):
                 ReadOnlyEvent(occurrence: occurrence,
-                              layer: store.current.calendarLayers.first { $0.id == CalendarEngine.layerID(for: occurrence.entry) },
+                              layer: calendarLayers.first { $0.id == CalendarEngine.layerID(for: occurrence.entry) },
                               preferences: store.current.calendarOptions)
             case .project(let project):
                 ProjectEditor(project: project, existing: store.project(project.id) != nil) { saved in
@@ -196,17 +268,22 @@ struct PlannerView: View {
     @ViewBuilder private var workspaceBody: some View {
         if search.isEmpty && destination == .calendar {
             CalendarWorkspaceView(
-                entries: store.entries,
-                layers: store.current.calendarLayers,
+                entries: calendarEntries,
+                layers: calendarLayers,
                 preferences: store.current.calendarOptions,
                 selection: $selectedDay,
                 changePreferences: { updated in store.changeCalendar { $0 = updated } },
-                setLayerVisible: { id, visible in store.setLayerVisible(id, visible) },
+                setLayerVisible: { id, visible in
+                    if apple.layers.contains(where: { $0.id == id }) { apple.setLayerVisible(id, visible: visible) }
+                    else { store.setLayerVisible(id, visible) }
+                },
                 create: { date, timed in newCalendarEntry(on: date, timed: timed) },
                 edit: { entry in sheet = .entry(entry, nil) },
                 openSettings: { navigate(.sources, settings: .general) },
                 openCalendars: { navigate(.sources, settings: .calendars) },
-                editOccurrence: { occurrence in openCalendarOccurrence(occurrence) }
+                editOccurrence: { occurrence in openCalendarOccurrence(occurrence) },
+                tasksToPlan: open.filter { $0.kind == .task && $0.workBlock == nil }.sorted(by: ordered),
+                planTask: { id, date in planTask(id, at: date) }
             )
         } else if search.isEmpty && destination == .goals {
             VStack(alignment: .leading, spacing: 14) {
@@ -224,7 +301,7 @@ struct PlannerView: View {
             .padding(.bottom, 22)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if search.isEmpty && destination == .sources {
-            SettingsWorkspace(store: store, section: $settingsSection)
+            SettingsWorkspace(store: store, apple: apple, section: $settingsSection)
         } else {
             GeometryReader { proxy in
                 let split = destination == .today && search.isEmpty && proxy.size.width >= 818
@@ -272,11 +349,15 @@ struct PlannerView: View {
                     nav(.today, count: todayTasks.count + late.count)
                     nav(.inbox, count: inbox.count)
                     nav(.upcoming)
-                    nav(.calendar)
                     nav(.goals)
-                    nav(.proposals, count: store.suggestions.count)
+                    nav(.proposals, count: activeProposals.count)
                     nav(.files)
                     nav(.completed)
+                    DisclosureGroup("Filter") {
+                        ForEach(PlannerFilter.allCases) { nav(.filtered($0)) }
+                    }
+                    .padding(.leading, 9)
+                    .padding(.top, 8)
                     Rectangle().fill(Tone.line).frame(height: 1).padding(.vertical, 16).padding(.horizontal, 8)
                     HStack {
                         Text("Projekte").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tone.muted)
@@ -347,10 +428,12 @@ struct PlannerView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .frame(width: 222, height: 33)
+            .frame(minWidth: 105, idealWidth: 222, maxWidth: 222)
+            .frame(height: 33)
             .background(Tone.raised, in: RoundedRectangle(cornerRadius: 7))
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(searchFocus ? Tone.blue : Tone.line) }
             mainViewSwitcher
+                .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 4)
             if store.isDemo {
                 Button {
@@ -364,10 +447,12 @@ struct PlannerView: View {
                     }.foregroundStyle(Tone.blue)
                 }.buttonStyle(.plain).help("Zum eigenen Plan wechseln")
             }
-            Button { newEntry() } label: { Label("Aufgabe", systemImage: "plus") }
+            Button { sheet = .capture } label: { Label("Aufgabe", systemImage: "plus") }
                 .buttonStyle(ActionStyle(primary: true))
                 .keyboardShortcut("n")
+                .help(captureShortcut.registered ? "Aufgabe erfassen · ⌘N · systemweit ⌃⇧N" : "Aufgabe erfassen · ⌘N")
             Menu {
+                if !captureShortcut.registered { Text("Systemweiter Kurzbefehl ⌃⇧N nicht verfügbar") }
                 Button("Termin hinzufügen") { newEntry(.appointment) }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("Projekt erstellen") { sheet = .project(Project(name: "", color: store.projects.count % 5)) }
             } label: {
@@ -449,12 +534,19 @@ struct PlannerView: View {
             switch destination {
             case .today: todayContent
             case .inbox:
-                if inbox.isEmpty { empty("Der Eingang ist leer", message: "Aufgaben ohne Datum und Projekt erscheinen hier.", action: "Aufgabe hinzufügen") { newEntry(.task, due: nil, inbox: true) } }
+                if inbox.isEmpty { empty("Der Eingang ist leer", message: "Aufgaben ohne Datum und Projekt erscheinen hier.", action: "Aufgabe hinzufügen") { sheet = .capture } }
                 else { entryList(inbox.sorted(by: ordered)) }
             case .upcoming: upcoming
+            case .filtered(let filter):
+                let items = open.filter { filter.includes($0, project: store.project($0.project)?.name,
+                                                         today: today, calendar: calendar) }
+                if items.isEmpty { empty("Keine passenden Aufgaben", message: "Dieser Filter zeigt nur offene Aufgaben.") }
+                else { entryList(items.sorted(by: ordered)) }
             case .calendar, .goals, .sources: EmptyView()
             case .proposals: proposalContent
-            case .files: FileDesk(store: store, openProposal: { sheet = .entry($0.entry, $0) }, initialSelection: requestedFile)
+            case .files:
+                FileDesk(store: store, openProposal: { sheet = .entry($0.entry, $0) }, initialSelection: requestedFile,
+                         incomingText: captureService.text, consumeIncomingText: { captureService.text = nil })
             case .completed:
                 let done = store.entries.filter { $0.completed != nil }.sorted { ($0.completed ?? .distantPast) > ($1.completed ?? .distantPast) }
                 if done.isEmpty { empty("Noch nichts abgehakt", message: "Erledigte Aufgaben und Termine bleiben hier auffindbar.") }
@@ -462,7 +554,7 @@ struct PlannerView: View {
             case .project(let id):
                 let items = open.filter { $0.project == id }.sorted(by: ordered)
                 if let project = store.project(id) { ProjectContextView(project: project) }
-                if items.isEmpty { empty("Dieses Projekt ist frei", message: "Hier sammelst du Termine und Aufgaben für das Projekt.", action: "Aufgabe hinzufügen") { newEntry() } }
+                if items.isEmpty { empty("Dieses Projekt ist frei", message: "Hier sammelst du Termine und Aufgaben für das Projekt.", action: "Aufgabe hinzufügen") { sheet = .capture } }
                 else { entryList(items) }
             }
         }
@@ -515,15 +607,38 @@ struct PlannerView: View {
                     entryList(late)
                 }
             }
+            let portal = store.portalSuggestions.filter { $0.isAvailable(at: now) }
+            if !portal.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle("Neue Jobcenter-Hinweise", count: portal.count, color: Tone.blue)
+                    ForEach(portal.prefix(3)) { proposal in
+                        Button { sheet = .entry(proposal.entry, proposal) } label: {
+                            Label(proposal.entry.title, systemImage: "building.columns")
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        }.buttonStyle(RowStyle())
+                    }
+                    Button("Alle Vorschläge ansehen") { navigate(.proposals) }
+                        .buttonStyle(ActionStyle(compact: true))
+                }
+            }
+            let followUps = open.filter { ($0.followUp?.date ?? .distantFuture) <= now }
+                .sorted { ($0.followUp?.date ?? .distantFuture) < ($1.followUp?.date ?? .distantFuture) }
+            if !followUps.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    sectionTitle("Jetzt nachfassen", count: followUps.count, color: Tone.ochre)
+                    entryList(followUps)
+                }
+            }
+            if !store.isDemo { sourceOverview }
             VStack(alignment: .leading, spacing: 7) {
                 sectionTitle("Aufgaben für heute", count: todayTasks.count)
                 if todayTasks.isEmpty {
-                    empty("Heute ist noch Platz", message: "Fällige Aufgaben erscheinen hier.", action: "Aufgabe einplanen") { newEntry() }
+                    empty("Keine Aufgaben für heute", message: "Hier stehen fällige Aufgaben und geplante Arbeitszeiten.", action: "Aufgabe erfassen") { sheet = .capture }
                 } else {
                     entryList(todayTasks)
                 }
                 if !todayTasks.isEmpty {
-                    Button { newEntry() } label: {
+                    Button { sheet = .capture } label: {
                         Label("Aufgabe hinzufügen", systemImage: "plus")
                             .font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.blue)
                             .padding(.horizontal, 8).frame(height: 32)
@@ -545,8 +660,59 @@ struct PlannerView: View {
         }
     }
 
+    private var sourceOverview: some View {
+        let daily = store.dailyCheck
+        let checks = store.sourceChecks.filter { $0.state != .paused || $0.id == SourceKind.portalMail.rawValue }
+        let old = daily.lastRun.map { !calendar.isDate($0, inSameDayAs: now) } ?? false
+        let knownErrors = Set(daily.errors + checks.flatMap(\.errors))
+        let manualErrors = (store.lastSourceScan?.errors ?? []).filter { !knownErrors.contains($0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Quellenstatus").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Quellen & Check") { navigate(.sources) }.buttonStyle(ActionStyle(compact: true))
+            }
+            if !store.data.hasSources {
+                Label("Keine Quellen verbunden", systemImage: "tray")
+                    .foregroundStyle(Tone.ochre)
+            }
+            sourceStatus(daily, stale: old)
+            ForEach(checks.filter { $0.state == .failed }) { check in
+                sourceStatus(check, stale: false)
+            }
+            ForEach(Array(manualErrors.enumerated()), id: \.offset) { _, message in
+                Text(message).foregroundStyle(Tone.rust)
+            }
+            DisclosureGroup("Einzelne Quellen", isExpanded: $showSourceDetails) {
+                ForEach(checks.filter { $0.state != .failed }) { check in
+                    sourceStatus(check, stale: check.lastRun.map { !calendar.isDate($0, inSameDayAs: now) } ?? false)
+                }
+            }
+            if store.notificationStatus.isError {
+                Label(store.notificationStatus.message, systemImage: "bell.slash").foregroundStyle(Tone.rust)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func sourceStatus(_ check: SourceCheck, stale: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(check.title) · \(stale && check.state == .connected ? "Heute noch ungeprüft" : check.state.title)")
+                .fontWeight(.medium)
+            if let date = check.lastRun {
+                Text("Letzter Lauf: \(displayDate(date, "dd.MM. 'um' HH:mm"))").foregroundStyle(Tone.muted)
+            }
+            if let detail = check.detail { Text(detail).foregroundStyle(Tone.muted) }
+            ForEach(Array(check.errors.enumerated()), id: \.offset) { _, message in
+                Text(message).foregroundStyle(Tone.rust)
+            }
+        }
+        .font(.system(size: 12))
+    }
+
     private func entryList(_ entries: [Entry]) -> some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             Rectangle().fill(Tone.line).frame(height: 1)
             ForEach(entries) { entry in
                 entryRow(entry)
@@ -584,7 +750,12 @@ struct PlannerView: View {
                         }
                         if let due = entry.due {
                             Text(dueLabel(entry, date: due))
-                                .foregroundStyle(due < today && entry.kind == .task && entry.completed == nil ? Tone.rust : Tone.muted)
+                                .foregroundStyle(isLate(entry) ? Tone.rust : Tone.muted)
+                        }
+                        if let followUp = entry.followUp {
+                            Label("\(followUp.kind.title) · \(displayDate(followUp.date, "d. MMM"))", systemImage: "clock")
+                        } else if let block = entry.workBlock {
+                            Label(displayDate(block.start, "d. MMM, HH:mm"), systemImage: "calendar.badge.clock")
                         }
                         if entry.priority == .high { Label("Hoch", systemImage: "flag").foregroundStyle(Tone.rust) }
                         if entry.recurrence != .none { Image(systemName: "repeat").help(entry.recurrence.title).accessibilityLabel(entry.recurrence.title) }
@@ -600,6 +771,11 @@ struct PlannerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 10)
             }.buttonStyle(RowStyle())
+            .contextMenu {
+                if entry.kind == .task, entry.completed == nil {
+                    Button("Arbeitszeit einplanen …") { _ = planTask(entry.id, at: nil) }
+                }
+            }
             .contextMenu {
                 Button("Bearbeiten") { sheet = .entry(entry, nil) }
                 Button(entry.completed == nil ? "Erledigen" : "Wieder öffnen") { toggleComplete(entry) }
@@ -647,6 +823,18 @@ struct PlannerView: View {
         first.map { calendar.isDate($0, inSameDayAs: second) } ?? false
     }
 
+    private func isLate(_ entry: Entry) -> Bool {
+        guard entry.kind == .task, entry.completed == nil, let due = entry.due else { return false }
+        return due < (entry.timed ? now : today)
+    }
+
+    private func planTask(_ id: UUID, at date: Date?) -> Bool {
+        guard sheet == nil, let task = open.first(where: { $0.id == id && $0.kind == .task }) else { return false }
+        let start = date ?? task.workBlock?.start ?? calendar.dateInterval(of: .hour, for: now)?.end ?? now
+        sheet = .taskPlan(TaskPlanRequest(task: task, start: start))
+        return true
+    }
+
     private func dueLabel(_ entry: Entry, date: Date) -> String {
         let day = isDate(date, today) ? "Heute" : displayDate(date, "d. MMM")
         return entry.timed ? "\(day), \(displayDate(date, "HH:mm"))" : day
@@ -655,7 +843,7 @@ struct PlannerView: View {
     private func navigate(_ next: Destination, settings: SettingsSection? = nil) {
         filter = ""
         switch next {
-        case .today, .inbox, .upcoming, .project:
+        case .today, .inbox, .upcoming, .project, .filtered:
             lastTaskDestination = next
         default:
             break
@@ -708,7 +896,7 @@ struct PlannerView: View {
 
     private func openCalendarOccurrence(_ occurrence: CalendarOccurrence) {
         let layerID = CalendarEngine.layerID(for: occurrence.entry)
-        let layer = store.current.calendarLayers.first { $0.id == layerID }
+        let layer = calendarLayers.first { $0.id == layerID }
         if layer?.kind == .holidays || layer?.kind == .external {
             sheet = .readOnlyEvent(occurrence)
             return
@@ -809,8 +997,8 @@ extension PlannerView {
                     Image(systemName: "text.magnifyingglass").foregroundStyle(Tone.blue).accessibilityHidden(true)
                     Text("Codex-Vorschläge").font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 }
-                if let first = store.suggestions.first {
-                    Text(store.suggestions.count == 1 ? "1 Vorschlag wartet auf Prüfung" : "\(store.suggestions.count) Vorschläge warten auf Prüfung")
+                if let first = activeProposals.first {
+                    Text(activeProposals.count == 1 ? "1 Vorschlag wartet auf Prüfung" : "\(activeProposals.count) Vorschläge warten auf Prüfung")
                         .font(.system(size: 11)).foregroundStyle(Tone.muted)
                     Button { sheet = .entry(first.entry, first) } label: {
                         VStack(alignment: .leading, spacing: 5) {
@@ -910,53 +1098,10 @@ extension PlannerView {
     }
 
     private var proposalContent: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            if store.suggestions.isEmpty {
-                empty("Keine Vorschläge offen", message: "Erkannte Aufgaben, Fristen und Termine landen nach einem Quellencheck hier.",
-                      action: "Quellen & Check öffnen") { navigate(.sources) }
-            }
-            ForEach(store.suggestions) { proposal in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 7) {
-                        Image(systemName: proposal.entry.kind.symbol)
-                        Text(proposal.targetEntryID == nil ? proposal.entry.kind.title : "Aktualisierung")
-                        if let source = proposal.entry.origin {
-                            Text("· \(source.label) · \(source.title)").lineLimit(1)
-                        }
-                    }.font(.system(size: 11, weight: .semibold)).foregroundStyle(Tone.blue)
-                    Text(proposal.entry.title).font(.system(size: 17, weight: .semibold))
-                    if !proposal.reason.isEmpty {
-                        Text(proposal.reason).foregroundStyle(Tone.muted)
-                    }
-                    if let detail = proposal.entry.detail {
-                        HStack(spacing: 10) {
-                            if let focus = detail.focus { Label(focus, systemImage: "scope") }
-                            if !detail.pending.isEmpty {
-                                Label(detail.pending.count == 1 ? "1 Entscheidung offen" : "\(detail.pending.count) Entscheidungen offen",
-                                      systemImage: "questionmark.circle")
-                            }
-                        }.font(.system(size: 11, weight: .medium)).foregroundStyle(Tone.blue)
-                    }
-                    if let origin = proposal.entry.origin {
-                        Text("„\(origin.evidence)“").textSelection(.enabled).foregroundStyle(Tone.ink)
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Tone.panel, in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    HStack {
-                        if let date = proposal.entry.due {
-                            Label(dueLabel(proposal.entry, date: date), systemImage: "calendar").font(.system(size: 11))
-                        }
-                        Spacer()
-                        Button("Verwerfen") { store.resolve(proposal, accepting: nil) }.buttonStyle(ActionStyle(compact: true))
-                        Button("Prüfen & übernehmen") { sheet = .entry(proposal.entry, proposal) }
-                            .buttonStyle(ActionStyle(primary: true, compact: true))
-                    }.foregroundStyle(Tone.muted)
-                }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 9))
-                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tone.line).allowsHitTesting(false) }
-            }
-        }
+        ProposalQueue(store: store, now: now,
+                      openProposal: { sheet = .entry($0.entry, $0) },
+                      openImportedFile: { requestedFile = $0; navigate(.files) },
+                      openSources: { navigate(.sources) })
     }
 }
 
@@ -980,6 +1125,13 @@ private final class WindowZoomObserver: ObservableObject {
     func zoom() {
         guard let window, window.sheets.isEmpty, window.styleMask.contains(.resizable) else { return }
         window.performZoom(nil)
+    }
+
+    func activate() {
+        guard let window else { return }
+        NSApp.activate()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func handle(_ event: NSEvent) {

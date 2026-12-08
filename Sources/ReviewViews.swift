@@ -101,42 +101,95 @@ struct FileDesk: View {
     @ObservedObject var store: PlannerStore
     var openProposal: (Suggestion) -> Void
     var initialSelection: UUID?
+    var incomingText: String? = nil
+    var consumeIncomingText: () -> Void = {}
     @State private var chooser = false
     @State private var targeted = false
     @State private var selected: UUID?
     @State private var text = ""
+    @State private var showTextResult = false
     @FocusState private var textFocused: Bool
     @Environment(\.openURL) private var openURL
 
+    private enum ScrollTarget {
+        case result
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 19) {
-            dropArea
-            textArea
-            if store.importing {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Takt liest Text und prüft Fundstellen …").foregroundStyle(Tone.muted)
-                }
-            }
-            ForEach(Array(store.importErrors.enumerated()), id: \.offset) { _, problem in
-                Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Tone.rust)
-            }
-            if !store.files.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Importiert").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                    ForEach(store.files.reversed()) { file in
-                        fileRow(file)
-                        Rectangle().fill(Tone.line).frame(height: 1)
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 19) {
+                dropArea
+                textArea
+                if store.importing {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Takt liest Text und prüft Fundstellen …").foregroundStyle(Tone.muted)
                     }
                 }
-                if let file = store.files.first(where: { $0.id == selected }) ?? store.files.last { fileDetail(file) }
+                ForEach(Array(store.importErrors.enumerated()), id: \.offset) { _, problem in
+                    Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(Tone.rust)
+                }
+                if !store.files.isEmpty {
+                    fileHistory
+                    if let file = store.files.first(where: { $0.id == selected }) ?? store.files.last {
+                        fileDetail(file).id(ScrollTarget.result)
+                    }
+                }
+            }
+            .onAppear {
+                receiveText()
+                if let initialSelection {
+                    selected = initialSelection
+                    if incomingText == nil { proxy.scrollTo(ScrollTarget.result, anchor: .top) }
+                }
+            }
+            .onChange(of: initialSelection) { _, id in
+                if let id {
+                    selected = id
+                    proxy.scrollTo(ScrollTarget.result, anchor: .top)
+                }
+            }
+            .onChange(of: store.importing) { _, importing in
+                if !importing && showTextResult {
+                    showTextResult = false
+                    proxy.scrollTo(ScrollTarget.result, anchor: .top)
+                }
             }
         }
         .fileImporter(isPresented: $chooser, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { importURLs(urls) }
         }
-        .onAppear { if let initialSelection { selected = initialSelection } }
+        .onChange(of: incomingText) { receiveText() }
         .onChange(of: store.files.last?.id) { _, id in if let id { selected = id } }
+    }
+
+    private var fileHistory: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Importiert (\(store.files.count))")
+                .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(store.files.reversed()) { file in
+                            VStack(spacing: 0) {
+                                fileRow(file)
+                                Rectangle().fill(Tone.line).frame(height: 1)
+                            }
+                            .id(file.id)
+                        }
+                    }
+                }
+                .frame(height: CGFloat(min(6, store.files.count)) * 36)
+                .defaultScrollAnchor(.top)
+                .accessibilityLabel("Importierte Dateien")
+                .onAppear {
+                    if let selection = selected ?? initialSelection { proxy.scrollTo(selection, anchor: .center) }
+                }
+                .onChange(of: selected) { _, selection in
+                    if let selection { proxy.scrollTo(selection, anchor: .center) }
+                }
+            }
+        }
     }
 
     private var dropArea: some View {
@@ -174,6 +227,15 @@ struct FileDesk: View {
 
     private func importURLs(_ urls: [URL]) { store.importFiles(urls) }
 
+    private func receiveText() {
+        guard let incomingText,
+              !incomingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if !text.isEmpty { text += "\n\n" }
+        text += incomingText
+        textFocused = true
+        consumeIncomingText()
+    }
+
     private var textArea: some View {
         let canImport = !store.importing && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 10) {
@@ -193,21 +255,19 @@ struct FileDesk: View {
                         .allowsHitTesting(false)
                 }
                 .accessibilityLabel("Text für die Analyse")
-            HStack(spacing: 12) {
-                Text("Takt speichert den Text lokal als Textdatei. Codex analysiert die Textauszüge.")
-                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button("Text analysieren") {
-                    let submitted = text
-                    store.importText(submitted) {
-                        if text == submitted { text = "" }
-                    }
+            Text("Takt speichert den Text lokal. Codex analysiert die Textauszüge. Gefundene Aufgaben kannst du im Ergebnis prüfen und übernehmen.")
+                .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Text analysieren") {
+                let submitted = text
+                store.importText(submitted) {
+                    showTextResult = true
+                    if text == submitted { text = "" }
                 }
-                .buttonStyle(ActionStyle(primary: true))
-                .disabled(!canImport)
-                .opacity(canImport ? 1 : 0.55)
             }
+            .buttonStyle(ActionStyle(primary: true))
+            .disabled(!canImport)
+            .opacity(canImport ? 1 : 0.55)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .background(Tone.panel, in: RoundedRectangle(cornerRadius: 10))
@@ -239,8 +299,8 @@ struct FileDesk: View {
     }
 
     private func fileDetail(_ file: ImportedFile) -> some View {
-        let links = store.data.suggestions.filter { $0.entry.origin?.link == file.sourceURL.absoluteString }
-        let completedLinks = store.data.entries.filter { $0.origin?.link == file.sourceURL.absoluteString }
+        let links = store.current.suggestions.filter { $0.entry.origin?.link == file.sourceURL.absoluteString }
+        let completedLinks = store.entries.filter { $0.origin?.link == file.sourceURL.absoluteString }
         let openIssues = file.issues.filter { issue in !file.answers.contains(where: { $0.id == issue.id }) }
         return VStack(alignment: .leading, spacing: 15) {
             HStack(alignment: .top) {
@@ -257,23 +317,17 @@ struct FileDesk: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !links.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Vorgeschlagene Einträge").font(.system(size: 14, weight: .semibold))
-                    ForEach(links) { proposal in
-                        Button {
-                            openProposal(proposal)
-                        } label: {
-                            HStack {
-                                Label(proposal.entry.title, systemImage: proposal.entry.kind.symbol)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                            }.padding(7).frame(maxWidth: .infinity, alignment: .leading)
-                        }.buttonStyle(RowStyle()).foregroundStyle(Tone.blue)
-                    }
-                }
+                Text("Vorgeschlagene Einträge")
+                    .font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
             }
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                ProposalReviewList(store: store, proposals: links, now: context.date, openProposal: openProposal)
+            }
+            .id(file.id)
             if !completedLinks.isEmpty {
-                Text("\(completedLinks.count) Einträge bereits im Plan").font(.system(size: 11)).foregroundStyle(Tone.muted)
+                Label(completedLinks.count == 1 ? "1 Eintrag im Plan" : "\(completedLinks.count) Einträge im Plan",
+                      systemImage: "checkmark.circle")
+                    .font(.system(size: 12)).foregroundStyle(Tone.pine)
             }
             ForEach(openIssues) { issue in
                 ReviewChoiceCard(issue: issue) { selection in
@@ -287,7 +341,8 @@ struct FileDesk: View {
                 }
             }
             if !file.facts.isEmpty { FactsList(facts: file.facts) }
-            if file.status == .ready && file.facts.isEmpty && links.isEmpty && openIssues.isEmpty && file.answers.isEmpty {
+            if file.status == .ready && file.facts.isEmpty && links.isEmpty && completedLinks.isEmpty &&
+                openIssues.isEmpty && file.answers.isEmpty {
                 Text("Keine relevanten Angaben oder nächsten Schritte gefunden.").foregroundStyle(Tone.muted)
             }
         }

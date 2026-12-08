@@ -2,6 +2,7 @@
 set -euo pipefail
 
 root="${0:A:h}"
+bundle="${1:-$root/build/Takt.app}"
 plan="$HOME/Library/Application Support/Takt/Plan.json"
 
 memory_value() {
@@ -27,7 +28,13 @@ completed() {
 }
 
 if ! completed; then
-    /usr/bin/open -gj -a "$root/build/Takt.app"
+    if [[ ! -x "$bundle/Contents/MacOS/Takt" ]]; then
+        print -u2 "Takt-Build fehlt unter $bundle. Baue Takt mit $root/build.sh."
+        exit 1
+    fi
+    if ! /usr/bin/open -gj -a "$bundle"; then
+        print -u2 'Takt konnte von diesem Prozess aus nicht geöffnet werden. Warte auf eine bereits laufende Instanz.'
+    fi
     for attempt in {1..85}; do
         if completed; then break; fi
         /bin/sleep 4

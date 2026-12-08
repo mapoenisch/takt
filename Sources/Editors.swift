@@ -75,7 +75,7 @@ struct EntryEditor: View {
                         Picker("Priorität", selection: $entry.priority) {
                             ForEach(Priority.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
-                        Toggle("Fälligkeitsdatum", isOn: hasDate)
+                        Toggle("Frist", isOn: hasDate)
                         if entry.due != nil {
                             Toggle("Mit Uhrzeit", isOn: $entry.timed)
                             DatePicker("Fällig am", selection: due,
@@ -84,6 +84,7 @@ struct EntryEditor: View {
                                 ForEach(RepeatRule.allCases, id: \.self) { Text($0.title).tag($0) }
                             }
                         }
+                        taskScheduling
                         EntryRelationships(entryID: entry.id, entries: allEntries, goals: goals, links: links,
                                            goalID: $entry.goalID, predecessors: $predecessors, successors: $successors)
                     } else {
@@ -95,7 +96,10 @@ struct EntryEditor: View {
                             Text("\(origin.label) · \(origin.title)").font(.system(size: 12, weight: .semibold))
                             Text("„\(origin.evidence)“").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             if let reason = proposal?.reason, !reason.isEmpty { Text(reason).foregroundStyle(Tone.muted) }
-                            if let link = origin.link, let url = URL(string: link), ["file", "message"].contains(url.scheme ?? "") || (url.scheme == "https" && url.host == "github.com") {
+                            if let link = origin.link, let url = URL(string: link),
+                               ["file", "message"].contains(url.scheme ?? "") ||
+                               (url.scheme == "https" && url.host == "github.com") ||
+                               (origin.label == PortalMailSignal.sourceLabel && link == PortalMailSignal.portalURL) {
                                 Button("Quelle öffnen") { openURL(url) }
                                     .buttonStyle(ActionStyle(compact: true))
                             }
@@ -119,7 +123,9 @@ struct EntryEditor: View {
                     .disabled(entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 22).padding(.vertical, 14)
         }
-        .frame(width: 560, height: proposal != nil || entry.detail != nil || entry.kind == .appointment ? 640 : 540)
+        .frame(minWidth: 380, idealWidth: 540, maxWidth: 560,
+               minHeight: 370, idealHeight: proposal != nil || entry.detail != nil || entry.kind == .appointment ? 620 : 530,
+               maxHeight: 640)
         .background(Tone.canvas).foregroundStyle(Tone.ink)
         .onAppear { if entry.detail?.pending.isEmpty != false { titleFocus = true } }
         .onChange(of: entry.kind) { _, value in
@@ -217,6 +223,123 @@ struct EntryEditor: View {
         Binding(get: { entry.due ?? .now }, set: { entry.due = $0 })
     }
 
+    private var taskScheduling: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle("Arbeitszeit einplanen", isOn: Binding(get: { entry.workBlock != nil }, set: { enabled in
+                entry.workBlock = enabled ? TaskWorkBlock(start: defaultWorkStart, durationMinutes: entry.suggestedWorkDuration) : nil
+            }))
+            if let block = entry.workBlock {
+                DatePicker("Arbeitsbeginn", selection: Binding(get: { entry.workBlock?.start ?? block.start }, set: {
+                    entry.workBlock?.start = $0
+                }), displayedComponents: [.date, .hourAndMinute])
+                .environment(\.calendar, calendarPreferences.calendar)
+                .environment(\.timeZone, calendarPreferences.calendar.timeZone)
+                Stepper(value: Binding(get: { entry.workBlock?.durationMinutes ?? block.durationMinutes }, set: {
+                    entry.workBlock?.durationMinutes = $0
+                }), in: 1...1440, step: 5) {
+                    Text("Dauer: \(block.durationMinutes) Min.")
+                }
+            }
+
+            Picker("Nachfassen", selection: Binding(get: { entry.followUp?.kind }, set: { kind in
+                entry.followUp = kind.map { TaskFollowUp(kind: $0, date: entry.followUp?.date ?? defaultFollowUp) }
+            })) {
+                Text("Keine Wiedervorlage").tag(nil as TaskFollowUpKind?)
+                ForEach(TaskFollowUpKind.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+            }
+            if let followUp = entry.followUp {
+                DatePicker(followUp.kind == .waitingForReply ? "Nachfragen am" : "Erneut ansehen am",
+                           selection: Binding(get: { entry.followUp?.date ?? followUp.date }, set: {
+                               entry.followUp?.date = $0
+                           }), displayedComponents: [.date, .hourAndMinute])
+            }
+
+            let reminders = entry.taskReminders ?? []
+            DisclosureGroup(reminders.isEmpty ? "Erinnerungen" : "Erinnerungen (\(reminders.count))") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(reminders.enumerated()), id: \.element.id) { index, reminder in
+                        taskReminderFields(reminder, number: index + 1)
+                    }
+                    Button("Erinnerung hinzufügen", systemImage: "plus") {
+                        let relative = entry.due != nil && !reminders.contains { $0.schedule.followsDeadline }
+                        let schedule: TaskReminder.Schedule = relative ? .beforeDeadline(minutes: 0) : .at(defaultWorkStart)
+                        entry.taskReminders = reminders + [TaskReminder(schedule: schedule)]
+                    }.buttonStyle(ActionStyle(compact: true))
+                }
+                .padding(.vertical, 6)
+            }
+            if (!reminders.isEmpty || entry.followUp != nil) && calendarPreferences.remindersEnabled != true {
+                Text("Aktiviere für Mitteilungen die Erinnerungen unter Einstellungen → Allgemein.")
+                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
+            }
+        }
+    }
+
+    private var defaultWorkStart: Date {
+        let nextHour = Date.now.addingTimeInterval(3600)
+        return calendarPreferences.calendar.dateInterval(of: .hour, for: nextHour)?.start ?? nextHour
+    }
+
+    private var defaultFollowUp: Date {
+        let calendar = plannerCalendar
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    }
+
+    private func taskReminderFields(_ reminder: TaskReminder, number: Int) -> some View {
+        let followsDeadline = reminder.schedule.followsDeadline
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Picker("Erinnerung \(number)", selection: Binding(get: { followsDeadline }, set: { relative in
+                    setReminder(reminder.id, to: relative ? .beforeDeadline(minutes: 0) : .at(defaultWorkStart))
+                })) {
+                    Text("Datum und Uhrzeit").tag(false)
+                    Text("An der Frist ausrichten").tag(true)
+                }
+                Button(role: .destructive) {
+                    entry.taskReminders?.removeAll { $0.id == reminder.id }
+                    if entry.taskReminders?.isEmpty == true { entry.taskReminders = nil }
+                } label: {
+                    Label("Erinnerung \(number) entfernen", systemImage: "minus.circle").labelStyle(.iconOnly)
+                }
+                .help("Erinnerung entfernen")
+            }
+            switch reminder.schedule {
+            case .at(let date):
+                DatePicker("Mitteilung am", selection: Binding(get: { date }, set: {
+                    setReminder(reminder.id, to: .at($0))
+                }), displayedComponents: [.date, .hourAndMinute])
+            case .beforeDeadline(let minutes):
+                Picker("Zeitpunkt", selection: Binding(get: { minutes }, set: {
+                    setReminder(reminder.id, to: .beforeDeadline(minutes: $0))
+                })) {
+                    Text("Am Fristtermin").tag(0)
+                    Text("15 Minuten vorher").tag(15)
+                    Text("1 Stunde vorher").tag(60)
+                    Text("1 Tag vorher").tag(1440)
+                    Text("1 Woche vorher").tag(10080)
+                    if ![0, 15, 60, 1440, 10080].contains(minutes) { Text("\(minutes) Min. vorher").tag(minutes) }
+                }
+                if entry.due == nil {
+                    Text("Lege eine Frist fest, damit Takt diese Erinnerung planen kann.")
+                        .font(.system(size: 11)).foregroundStyle(Tone.rust)
+                } else if !entry.timed {
+                    Text("Bei Fristen ohne Uhrzeit gilt 09:00 Uhr.")
+                        .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                }
+            }
+            if let date = entry.taskReminderDate(reminder), date <= .now {
+                Text("Der Erinnerungszeitpunkt liegt in der Vergangenheit.")
+                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
+            }
+        }
+    }
+
+    private func setReminder(_ id: UUID, to schedule: TaskReminder.Schedule) {
+        guard let index = entry.taskReminders?.firstIndex(where: { $0.id == id }) else { return }
+        entry.taskReminders?[index].schedule = schedule
+    }
+
     private func finish() {
         entry.title = String(entry.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(180))
         if !entry.timed, let date = entry.due { entry.due = plannerCalendar.startOfDay(for: date) }
@@ -239,9 +362,9 @@ struct SourcesView: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Quellencheck").font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                    Text(store.scanning ? "Codex liest die ausgewählten Quellen …" : store.data.lastScan?.summary ?? "Noch kein Check gelaufen")
+                    Text(store.scanning ? "Takt liest die ausgewählten Quellen …" : store.lastSourceScan?.summary ?? "Noch kein Check gelaufen")
                         .foregroundStyle(Tone.muted)
-                    if let last = store.data.lastScan {
+                    if let last = store.lastSourceScan {
                         Text(displayDate(last.date, "d. MMMM yyyy, HH:mm"))
                             .font(.system(size: 11)).foregroundStyle(Tone.muted)
                         ForEach(last.errors, id: \.self) { error in
@@ -263,6 +386,11 @@ struct SourcesView: View {
                 }.toggleStyle(.switch).disabled(store.scanning)
                 Text("Vergleicht Posteingang und Gesendet der letzten 21 Tage. Beim ersten Check fragt macOS nach der Freigabe.")
                     .foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: Binding(get: { settings.portalMailEnabled }, set: { value in store.changeSettings { $0.portalMail = value } })) {
+                    Label("Jobcenter / BA-Portal", systemImage: "tray")
+                }.toggleStyle(.switch).disabled(store.scanning)
+                Text("Prüft die letzten 21 Tage im Apple-Mail-Posteingang lokal auf Benachrichtigungen der Bundesagentur für Arbeit. Erkannte E-Mails ergeben einen Prüfhinweis mit Link zur offiziellen Portalseite.")
+                    .foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
                 Rectangle().fill(Tone.line).frame(height: 1)
                 ForEach(settings.folders) { folder in
                     HStack {
@@ -281,8 +409,22 @@ struct SourcesView: View {
                     Button("Obsidian-Ordner wählen") { store.addFolder(kind: "Obsidian") }.buttonStyle(ActionStyle(compact: true))
                     Button("Projektordner wählen") { store.addFolder(kind: "Projektordner") }.buttonStyle(ActionStyle(compact: true))
                 }.disabled(store.scanning || settings.folders.count >= 12)
-                Text("In ausgewählten Ordnern berücksichtigt Codex Markdown- und Textdateien. Mailtexte und Auszüge aus diesen Dateien werden zur Analyse an Codex übermittelt.")
+                Text("Codex analysiert die für den allgemeinen Apple-Mail-Check ausgewählten Mailtexte und Auszüge aus Markdown- und Textdateien in den ausgewählten Ordnern.")
                     .foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                ForEach(store.sourceChecks) { source in
+                    HStack {
+                        Text(source.title)
+                        Spacer()
+                        if let date = source.lastRun {
+                            Text(displayDate(date, "dd.MM., HH:mm"))
+                        }
+                        Text(source.state.title)
+                            .foregroundStyle(source.state == .failed ? Tone.rust : Tone.muted)
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(Tone.muted)
+                    .accessibilityElement(children: .combine)
+                }
             }
             let connectedProjects = store.data.projects.filter { $0.connection?.activeSource == true }
             if !connectedProjects.isEmpty {
@@ -316,6 +458,11 @@ struct SourcesView: View {
                 )).toggleStyle(.switch)
                 Text("Der tägliche Check ist für 08:30 Uhr (Berlin) geplant. Wenn er ausfällt, holt Takt ihn beim nächsten Öffnen am selben Tag nach.")
                     .foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                if let detail = store.dailyCheck.detail, let lastRun = store.dailyCheck.lastRun {
+                    Text("\(displayDate(lastRun, "dd.MM., HH:mm")) · \(detail)")
+                        .font(.system(size: 12)).foregroundStyle(store.dailyCheck.state == .failed ? Tone.rust : Tone.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !store.isDemo {
                     Button("Beispielansicht öffnen") { store.showDemo() }.buttonStyle(ActionStyle(compact: true)).padding(.top, 5)
                 }

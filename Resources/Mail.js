@@ -148,15 +148,43 @@ function trimQuoted(content) {
     return kept.join("\n").trim().slice(0, 2050);
 }
 
+// Documented sample from Jobcenter Köln, slide 13. Only the displayed sender and
+// template are published, so the BA domain is a filter, not sender authentication.
+function portalSubject(value) {
+    return String(value || "").trim().toLowerCase() === "neue mitteilungen ihrer bundesagentur für arbeit";
+}
+
+function portalSender(sender, headers) {
+    const format = /^\s*"?Mitteilungsservice der Bundesagentur für Arbeit"?\s*<[^<>\s@]+@(?:[a-z0-9-]+\.)*arbeitsagentur\.de>\s*$/i;
+    return format.test(sender) || format.test(headersOf(headers).from || "");
+}
+
+function portalProof(content) {
+    const text = trimQuoted(content).replace(/\s+/g, " ");
+    if (/https?:\/\/|www\.|<a\b/i.test(text)) return null;
+    return (text.match(/\b(?:(?:in ihrem|im) )?portal\b[^.!?]{0,80}\bneue mitteilungen oder postfachnachrichten\b[^.!?]{0,35}\b(?:vor|eingegangen)\b[.!]?/i) || [null])[0];
+}
+
 function run(argv) {
     const mail = Application("com.apple.mail");
     const cutoff = new Date(Number(argv[0]) * 1000);
     const now = new Date();
     const options = argv.length > 1 ? JSON.parse(argv[1]) : null;
+    const generalMail = options?.generalMail !== false;
+    const portalMail = options?.portalMail === true;
     const rows = [];
+    const portalRecords = [];
+    const portalIDs = new Set();
     let unreadable = 0;
-    for (const view of [{ box: mail.inbox, direction: "in", date: "dateReceived", cap: 125 },
-                        { box: mail.sentMailbox, direction: "out", date: "dateSent", cap: 90 }]) {
+    let portalUnreadable = 0;
+    const views = [];
+    if ((generalMail || portalMail) && !Array.from(mail.accounts()).length) {
+        throw new Error("Apple Mail hat keine eingerichteten Konten.");
+    }
+    if (generalMail || portalMail) views.push({ box: mail.inbox, direction: "in", date: "dateReceived", cap: 125 });
+    if (generalMail) views.push({ box: mail.sentMailbox, direction: "out", date: "dateSent", cap: 90 });
+    for (const view of views) {
+        const checkPortal = portalMail && view.direction === "in";
         try {
             const matches = view.box.messages.whose({ [view.date]: { ">": cutoff } });
             const specifiers = Array.from(matches());
@@ -167,24 +195,52 @@ function run(argv) {
                 if (error.errorNumber === -1743) throw error;
                 dates = specifiers.map(message => message[view.date]());
             }
-            const recent = specifiers.map((message, index) => ({ message, when: Number(new Date(dates[index])) }))
-                .filter(row => row.when >= Number(cutoff)).sort((a,b) => b.when - a.when).slice(0, view.cap);
-            for (const { message, when } of recent) {
+            let subjects;
+            if (checkPortal) {
+                try { subjects = Array.from(matches.subject()); }
+                catch (error) { if (error.errorNumber === -1743) throw error; }
+            }
+            const recent = specifiers.map((message, index) => ({ message, when: Number(new Date(dates[index])), index }))
+                .filter(row => row.when >= Number(cutoff)).sort((a, b) => b.when - a.when);
+            for (const [position, { message, when, index }] of recent.entries()) {
+                const checkGeneral = generalMail && position < view.cap;
+                if (!checkGeneral && !checkPortal) break;
                 try {
+                    const subject = subjects?.[index] ?? message.subject();
+                    const possiblePortal = view.direction === "in" && portalSubject(subject);
+                    if (!checkGeneral && !possiblePortal) continue;
+                    if (portalSubject(normalizedSubject(String(subject || ""))) && (!possiblePortal || !checkPortal)) continue;
+                    const headers = message.allHeaders();
+                    const sender = message.sender();
+                    const junk = view.direction === "in" && message.junkMailStatus();
+                    if (junk) continue;
+                    if (possiblePortal) {
+                        if (!portalSender(sender, headers)) continue;
+                        const id = (messageIDs(headersOf(headers)["message-id"])[0] ||
+                            String(message.messageId() || "").replace(/[<>]/g, "").trim().toLowerCase());
+                        if (!id || portalIDs.has(id)) continue;
+                        const evidence = portalProof(message.content());
+                        if (!evidence) continue;
+                        portalIDs.add(id);
+                        portalRecords.push({ id, subject, evidence, received: new Date(when).toISOString() });
+                        continue;
+                    }
+                    if (!checkGeneral) continue;
                     const row = metadata({
-                        headers: message.allHeaders(), subject: message.subject(), sender: message.sender(),
-                        messageID: message.messageId(), when, junk: view.direction === "in" && message.junkMailStatus()
+                        headers, subject, sender, messageID: message.messageId(), when, junk
                     }, view.direction, options);
                     row.message = message;
-                    if (!row.junk) rows.push(row);
+                    rows.push(row);
                 } catch (error) {
                     if (error.errorNumber === -1743) throw error;
-                    unreadable++;
+                    if (checkGeneral) unreadable++;
+                    if (checkPortal) portalUnreadable++;
                 }
             }
         } catch (error) {
             if (error.errorNumber === -1743) throw error;
-            unreadable++;
+            if (generalMail) unreadable++;
+            if (checkPortal) portalUnreadable++;
         }
     }
     const records = [];
@@ -208,5 +264,5 @@ function run(argv) {
             priority: Math.round(thread.rank)
         });
     }
-    return JSON.stringify({ records, unreadable });
+    return JSON.stringify({ records, unreadable, portalRecords, portalUnreadable });
 }
