@@ -49,8 +49,14 @@ private enum DocumentReadError: LocalizedError {
 }
 
 struct WorkspaceMemory: Codable, Equatable {
+    static let weeklyDocumentID = UUID(uuidString: "9816D7FB-FA04-44A1-9CEE-84C2618EFBC6")!
     var enabled = false
     var documents: [WorkspaceDocument] = []
+    var weeklyReviewEnabledSince: Date?
+    var weeklyReviewThrough: Date?
+    var weeklyReviewUpdated: Date?
+
+    var weeklyDocument: WorkspaceDocument? { documents.first { $0.id == Self.weeklyDocumentID } }
 
     func analysisContext(projectID: UUID?, includeGlobal: Bool = true) -> String {
         var sections: [String] = []
@@ -62,7 +68,12 @@ struct WorkspaceMemory: Codable, Equatable {
         if includeGlobal {
             sections.append(context(documents.filter { $0.scope == .globalInstructions }, budget: 12_000))
             if enabled {
-                sections.append(context(documents.filter { $0.scope == .memory }, budget: 8_000))
+                let manual = documents.filter { $0.scope == .memory && $0.id != Self.weeklyDocumentID }
+                sections.append(context(manual, budget: weeklyDocument == nil ? 8_000 : 4_000))
+                if var review = weeklyDocument {
+                    review.body = String(review.body.suffix(4_000))
+                    sections.append(context([review], budget: manual.isEmpty ? 8_000 : 4_000))
+                }
             }
         }
         return sections.filter { !$0.isEmpty }.joined(separator: "\n\n")

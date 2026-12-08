@@ -33,16 +33,29 @@ enum FileAnalysis {
             throw AnalysisProblem.message("Die Datei ist leer oder nicht lesbar.")
         }
         guard size <= maximumFileBytes else { throw AnalysisProblem.message("Die Datei überschreitet 50 MB.") }
+        let data = try Data(contentsOf: source, options: [.mappedIfSafe])
+        return try storeImport(data, name: selected.lastPathComponent, ext: ext, directory: directory)
+    }
+
+    static func registerText(_ text: String, directory: URL) throws -> ImportedFile {
+        let name = "Texteingabe \(displayDate(.now, "dd.MM.yyyy HH-mm-ss")).txt"
+        return try storeImport(Data(text.utf8), name: name, ext: "txt", directory: directory)
+    }
+
+    private static func storeImport(_ data: Data, name: String, ext: String, directory: URL) throws -> ImportedFile {
+        guard data.count <= maximumFileBytes else { throw AnalysisProblem.message("Der Import überschreitet 50 MB.") }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let target = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-        let data = try Data(contentsOf: source, options: [.mappedIfSafe])
-        guard data.count <= maximumFileBytes else { throw AnalysisProblem.message("Die Datei überschreitet 50 MB.") }
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         try data.write(to: target, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
-        return ImportedFile(name: selected.lastPathComponent, storedName: target.lastPathComponent,
-                            sha256: hash, sourceURL: target)
+        do {
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
+        return ImportedFile(name: name, storedName: target.lastPathComponent, sha256: hash, sourceURL: target)
     }
 
     static func analyze(_ file: ImportedFile, entries: [Entry], projects: [Project], focuses: [String],

@@ -98,6 +98,8 @@ struct SettingsWorkspace: View {
                 }
                 return store.current.memoryState.documents.contains(updated)
             }
+            .onAppear { store.editingWeeklyMemory = draft.id == WorkspaceMemory.weeklyDocumentID }
+            .onDisappear { store.editingWeeklyMemory = false }
         }
         .sheet(item: $calendarDraft) { draft in
             SettingsCalendarEditor(draft: draft, existing: layers.contains { $0.id == draft.id }) { updated in
@@ -348,13 +350,31 @@ struct SettingsWorkspace: View {
     }
 
     private var memorySettings: some View {
-        let documents = memoryState.documents.filter { $0.scope == .memory }
+        let documents = memoryState.documents.filter { $0.scope == .memory && $0.id != WorkspaceMemory.weeklyDocumentID }
         return VStack(alignment: .leading, spacing: 12) {
             SettingsPanel {
                 Toggle("Gedächtnis verwenden", isOn: Binding(get: { memoryState.enabled }, set: { enabled in
                     store.changeMemory { $0.enabled = enabled }
                 }))
                 note("Wenn das Gedächtnis aktiv ist, nutzt Codex bei der Analyse Auszüge aus den hier gespeicherten Dateien.")
+            }
+            SettingsPanel {
+                Toggle("Wöchentlicher Codex-Rückblick", isOn: Binding(
+                    get: { memoryState.weeklyReviewEnabledSince != nil },
+                    set: { store.setWeeklyMemoryEnabled($0) }
+                ))
+                .disabled(store.isDemo || !memoryState.enabled)
+                note("Freitags um 17 Uhr. Codex ergänzt Erkenntnisse aus Aufgaben, Terminen, Importen und offenen Vorschlägen. Takt holt den Rückblick beim nächsten Start nach.")
+                if let updated = memoryState.weeklyReviewUpdated {
+                    note("Zuletzt ergänzt am \(displayDate(updated, "dd.MM.yyyy 'um' HH:mm"))")
+                }
+                if let review = memoryState.weeklyDocument { documentRow(review, existing: true) }
+                if let error = store.weeklyReviewError { note(error) }
+                Button(store.reviewingWeek ? "Rückblick läuft …" : "Rückblick jetzt erstellen") {
+                    store.reviewWeeklyMemory()
+                }
+                .buttonStyle(ActionStyle(compact: true))
+                .disabled(store.isDemo || !memoryState.enabled || memoryState.weeklyReviewEnabledSince == nil || store.reviewingWeek)
             }
             SettingsPanel {
                 Text("Gedächtnisdateien").fontWeight(.semibold).accessibilityAddTraits(.isHeader)

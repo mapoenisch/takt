@@ -76,6 +76,7 @@ struct PlannerView: View {
     }
 
     @ObservedObject var store: PlannerStore
+    @StateObject private var windowObserver = WindowZoomObserver()
     @State private var destination: Destination = .today
     @State private var lastTaskDestination: Destination = .today
     @State private var settingsSection: SettingsSection = .sources
@@ -135,6 +136,7 @@ struct PlannerView: View {
         .font(.system(size: 13))
         .foregroundStyle(Tone.ink)
         .background(Tone.canvas)
+        .background { WindowAccessor { windowObserver.attach(to: $0) } }
         .onReceive(ticker) { now = $0 }
         .sheet(item: $sheet) { item in
             switch item {
@@ -255,10 +257,16 @@ struct PlannerView: View {
             HStack(spacing: 9) {
                 Mark(light: true)
                 Text("Takt").font(.system(size: 20, weight: .semibold)).tracking(-0.5)
+                Spacer(minLength: 0)
             }
             .padding(.top, 52)
             .padding(.horizontal, 12)
             .padding(.bottom, 24)
+            .background {
+                Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) {
+                    windowObserver.zoom()
+                }
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
                     nav(.today, count: todayTasks.count + late.count)
@@ -369,8 +377,13 @@ struct PlannerView: View {
             Button("Suche fokussieren") { searchFocus = true }.keyboardShortcut("f").hidden()
                 .frame(width: 0, height: 0).accessibilityHidden(true)
         }
-        .padding(.horizontal, 24).frame(height: 64)
-        .padding(.top, 10)
+        .padding(.horizontal, 24).frame(height: 52)
+        .padding(.top, 22)
+        .background {
+            Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) {
+                windowObserver.zoom()
+            }
+        }
     }
 
     private var mainViewSwitcher: some View {
@@ -943,6 +956,71 @@ extension PlannerView {
                 .background(Tone.raised, in: RoundedRectangle(cornerRadius: 9))
                 .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tone.line).allowsHitTesting(false) }
             }
+        }
+    }
+}
+
+@MainActor
+private final class WindowZoomObserver: ObservableObject {
+    private weak var window: NSWindow?
+    private var monitor: Any?
+
+    func attach(to window: NSWindow?) {
+        guard let window, self.window !== window else { return }
+        detach()
+        self.window = window
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handle(event)
+            }
+            return event
+        }
+    }
+
+    func zoom() {
+        guard let window, window.sheets.isEmpty, window.styleMask.contains(.resizable) else { return }
+        window.performZoom(nil)
+    }
+
+    private func handle(_ event: NSEvent) {
+        guard let window, event.window === window, event.clickCount == 2,
+              window.sheets.isEmpty, window.styleMask.contains(.resizable) else { return }
+        let point = event.locationInWindow
+        let topDistance = window.frame.height - point.y
+        // Top 32pt edge (hidden titlebar strip), excluding traffic light buttons on the left.
+        guard topDistance >= 0 && topDistance < 32 && point.x >= 78 else { return }
+        if let hit = window.contentView?.superview?.hitTest(point), hit is NSControl { return }
+        window.performZoom(nil)
+    }
+
+    private func detach() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        window = nil
+    }
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
+}
+
+private struct WindowAccessor: NSViewRepresentable {
+    var onWindow: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = AccessorView()
+        view.onWindow = onWindow
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class AccessorView: NSView {
+        var onWindow: ((NSWindow?) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
         }
     }
 }

@@ -104,11 +104,14 @@ struct FileDesk: View {
     @State private var chooser = false
     @State private var targeted = false
     @State private var selected: UUID?
+    @State private var text = ""
+    @FocusState private var textFocused: Bool
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 19) {
             dropArea
+            textArea
             if store.importing {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -170,6 +173,45 @@ struct FileDesk: View {
     }
 
     private func importURLs(_ urls: [URL]) { store.importFiles(urls) }
+
+    private var textArea: some View {
+        let canImport = !store.importing && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Text schreiben oder einfügen")
+                .font(.system(size: 16, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            TextEditor(text: $text)
+                .font(.system(size: 13))
+                .focused($textFocused)
+                .scrollContentBackground(.hidden)
+                .padding(5)
+                .frame(height: 110)
+                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 7))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(textFocused ? Tone.blue : Tone.line)
+                        .allowsHitTesting(false)
+                }
+                .accessibilityLabel("Text für die Analyse")
+            HStack(spacing: 12) {
+                Text("Takt speichert den Text lokal als Textdatei. Codex analysiert die Textauszüge.")
+                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Text analysieren") {
+                    let submitted = text
+                    store.importText(submitted) {
+                        if text == submitted { text = "" }
+                    }
+                }
+                .buttonStyle(ActionStyle(primary: true))
+                .disabled(!canImport)
+                .opacity(canImport ? 1 : 0.55)
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
 
     private func fileRow(_ file: ImportedFile) -> some View {
         let active = file.id == (selected ?? store.files.last?.id)

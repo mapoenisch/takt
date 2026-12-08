@@ -9,6 +9,10 @@ final class PlannerStore: ObservableObject {
     @Published private(set) var scanning = false
     @Published private(set) var importing = false
     @Published private(set) var importErrors: [String] = []
+    @Published private(set) var reviewingWeek = false
+    @Published private(set) var weeklyReviewError: String?
+    var editingWeeklyMemory = false
+    private var lastWeeklyAttempt: Date?
     @Published var storageError: String?
     private let file: URL
     private let bridge: URL?
@@ -53,8 +57,8 @@ final class PlannerStore: ObservableObject {
             storageError = "Der lokale Plan konnte nicht gelesen werden. Die vorhandene Datei wurde erhalten."
         }
         if data.calendarOptions.remindersEnabled == true { CalendarAlerts.update(data) }
-        if bridge != nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in
+        if bridge != nil || (testHome == nil && !args.contains("--demo")) {
+            timer = Timer.scheduledTimer(withTimeInterval: bridge == nil ? 60 : 6, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.checkSchedule() }
             }
         }
@@ -293,6 +297,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func checkSchedule() {
+        checkWeeklyMemory()
         guard let bridge else { return }
         let marker = bridge.appendingPathComponent("daily.request")
         let today = displayDate(.now, "yyyy-MM-dd")
@@ -315,6 +320,77 @@ final class PlannerStore: ObservableObject {
         } else if decodableRequest {
             reportSchedule(ScanStatus(date: .now, summary: data.settings.daily ? "Keine Quellen verbunden" : "Tagescheck pausiert", errors: []))
             try? FileManager.default.removeItem(at: marker)
+        }
+    }
+
+    func setWeeklyMemoryEnabled(_ enabled: Bool) {
+        guard !isDemo else { return }
+        changeMemory {
+            $0.weeklyReviewEnabledSince = enabled ? .now : nil
+            if enabled && $0.weeklyDocument == nil {
+                $0.documents.append(WorkspaceDocument(id: WorkspaceMemory.weeklyDocumentID,
+                    name: "Codex-Gedächtnis.md", body: "# Codex-Gedächtnis", scope: .memory))
+            }
+        }
+        weeklyReviewError = nil
+        lastWeeklyAttempt = nil
+    }
+
+    private func checkWeeklyMemory(now: Date = .now) {
+        let memory = data.memoryState
+        guard memory.enabled, let enabledSince = memory.weeklyReviewEnabledSince,
+              let friday = WeeklyMemory.latestFriday(at: now), friday >= enabledSince,
+              memory.weeklyReviewThrough.map({ $0 < friday }) ?? true,
+              lastWeeklyAttempt.map({ now.timeIntervalSince($0) >= 900 }) ?? true else { return }
+        reviewWeeklyMemory(through: friday)
+    }
+
+    func reviewWeeklyMemory(through date: Date = .now) {
+        let memory = data.memoryState
+        guard !isDemo, !loadFailed, !reviewingWeek, !editingWeeklyMemory, memory.enabled,
+              memory.weeklyReviewEnabledSince != nil else { return }
+        let friday = WeeklyMemory.latestFriday(at: date)
+        let previous = memory.weeklyDocument
+        let workspace = data
+        let started = Date.now
+        reviewingWeek = true
+        weeklyReviewError = nil
+        lastWeeklyAttempt = started
+        Task {
+            defer { reviewingWeek = false }
+            do {
+                let summary = try await Task.detached(priority: .utility) {
+                    let observations = try WeeklyMemory.observations(in: workspace, through: date)
+                    return try WeeklyMemory.summarize(observations: observations, previous: previous?.body ?? "")
+                }.value
+                let current = data.memoryState
+                guard current.enabled, current.weeklyReviewEnabledSince == memory.weeklyReviewEnabledSince else { return }
+                guard !editingWeeklyMemory, current.weeklyDocument == previous else {
+                    weeklyReviewError = "Das Gedächtnis wurde während des Rückblicks bearbeitet. Der Rückblick wird erneut versucht."
+                    return
+                }
+                var document = previous ?? WorkspaceDocument(id: WorkspaceMemory.weeklyDocumentID,
+                    name: "Codex-Gedächtnis.md", body: "# Codex-Gedächtnis", scope: .memory)
+                document.body += "\n\n## Rückblick bis \(displayDate(date, "dd.MM.yyyy"))\n\n\(summary)"
+                guard document.body.utf8.count <= WorkspaceDocument.maximumFileBytes else {
+                    weeklyReviewError = "Das Codex-Gedächtnis ist voll. Kürze die Datei, damit Takt weitere Rückblicke ergänzen kann."
+                    return
+                }
+                if !updateReal({ workspace in
+                    var state = workspace.memoryState
+                    state.documents.removeAll { $0.id == document.id }
+                    state.documents.append(document)
+                    state.weeklyReviewUpdated = started
+                    if let friday, friday >= (state.weeklyReviewEnabledSince ?? started) {
+                        state.weeklyReviewThrough = friday
+                    }
+                    workspace.workspaceMemory = state
+                }) {
+                    weeklyReviewError = "Takt konnte den Rückblick nicht speichern."
+                }
+            } catch {
+                weeklyReviewError = error.localizedDescription
+            }
         }
     }
 
@@ -356,20 +432,39 @@ final class PlannerStore: ObservableObject {
     }
 
     func importFiles(_ selected: [URL]) {
-        guard !importing, !selected.isEmpty, !loadFailed else { return }
+        guard !selected.isEmpty else { return }
+        importDocuments { directory in
+            selected.map { url in
+                do {
+                    return .success(try FileAnalysis.register(url, directory: directory))
+                } catch {
+                    return .failure(.message("\(url.lastPathComponent) · \(error.localizedDescription)"))
+                }
+            }
+        }
+    }
+
+    func importText(_ text: String, onSaved: @escaping () -> Void) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        importDocuments(onSaved: onSaved) { directory in
+            do {
+                return [.success(try FileAnalysis.registerText(text, directory: directory))]
+            } catch {
+                return [.failure(.message("Texteingabe · \(error.localizedDescription)"))]
+            }
+        }
+    }
+
+    private func importDocuments(onSaved: (() -> Void)? = nil,
+                                 register: @escaping @Sendable (URL) -> [Result<ImportedFile, AnalysisProblem>]) {
+        guard !importing, !loadFailed else { return }
         if isDemo { leaveDemo() }
         importing = true
         importErrors = []
         let directory = file.deletingLastPathComponent().appendingPathComponent("Imports", isDirectory: true)
         Task {
             let registered = await Task.detached(priority: .utility) {
-                selected.map { url -> Result<ImportedFile, AnalysisProblem> in
-                    do {
-                        return .success(try FileAnalysis.register(url, directory: directory))
-                    } catch {
-                        return .failure(.message("\(url.lastPathComponent) · \(error.localizedDescription)"))
-                    }
-                }
+                register(directory)
             }.value
             var known = Set(files.map(\.sha256))
             var new: [ImportedFile] = []
@@ -388,6 +483,7 @@ final class PlannerStore: ObservableObject {
             }
             guard !new.isEmpty else { importing = false; return }
             if updateReal({ $0.importedFiles = $0.files + new }) {
+                onSaved?()
                 await analyzeFiles(new)
             } else {
                 for file in new { try? FileManager.default.removeItem(at: file.sourceURL) }
