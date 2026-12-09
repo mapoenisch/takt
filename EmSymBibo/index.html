@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meine Hand-Emoji-Bibliothek</title>
+<script src="hand-emoji.js"></script>
+<style>
+  :root { --bg:#1f1f23; --panel:#2a2a30; --card:#323239; --text:#ececf1; --muted:#9a9aa6; --accent:#ffc93c; --r:14px; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0; font-size:26px; display:flex; align-items:center; gap:10px; }
+  header p { margin:4px 0 0; color:var(--muted); }
+  .bar { position:sticky; top:0; z-index:5; background:rgba(31,31,35,.94); backdrop-filter:blur(8px);
+         padding:14px 32px; display:flex; flex-wrap:wrap; gap:18px 28px; align-items:center; border-bottom:1px solid #34343c; }
+  .grp { display:flex; align-items:center; gap:8px; }
+  .grp > span { color:var(--muted); font-size:13px; }
+  .tone { width:30px; height:30px; border-radius:50%; border:2px solid transparent; cursor:pointer; padding:0; }
+  .tone[aria-pressed=true] { border-color:#fff; box-shadow:0 0 0 2px var(--bg) inset; }
+  input[type=color] { width:30px; height:30px; border:none; background:none; padding:0; cursor:pointer; }
+  input[type=search] { background:var(--panel); border:1px solid #3c3c45; color:var(--text); border-radius:10px; padding:8px 12px; width:220px; font:inherit; }
+  input[type=range] { width:140px; accent-color:var(--accent); }
+  .seg button, .chip { background:var(--panel); color:var(--text); border:1px solid #3c3c45; padding:6px 12px; cursor:pointer; font:inherit; font-size:13px; }
+  .seg button:first-child { border-radius:9px 0 0 9px; } .seg button:last-child { border-radius:0 9px 9px 0; border-left:none; }
+  .seg button[aria-pressed=true], .chip[aria-pressed=true] { background:var(--accent); color:#222; border-color:var(--accent); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; padding:16px 32px 0; }
+  .chip { border-radius:999px; }
+  main { padding:16px 32px 40px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(var(--cell,150px),1fr)); gap:12px; }
+  .card { background:var(--card); border-radius:var(--r); padding:14px 10px 10px; text-align:center; cursor:pointer; border:1px solid transparent; transition:border-color .15s, transform .15s; }
+  .card:hover { border-color:#55555f; transform:translateY(-2px); }
+  .card .pic { display:flex; justify-content:center; align-items:center; height:var(--size,80px); }
+  .card .pic svg { width:var(--size,80px); height:var(--size,80px); }
+  .card .nm { font-size:13px; margin-top:8px; }
+  .card .uc { font-size:12px; color:var(--muted); }
+  h2 { font-size:15px; color:var(--muted); font-weight:600; margin:26px 0 10px; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid #44444e; border-radius:18px; padding:24px; width:min(620px,94vw); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  .dtop { display:flex; gap:22px; align-items:center; }
+  .dtop .big svg { width:180px; height:180px; display:block; }
+  .dtop .dn { margin:0 0 4px; font-size:20px; }
+  .dtop code { color:var(--accent); }
+  .tones-row { display:flex; gap:8px; margin:18px 0; flex-wrap:wrap; }
+  .tones-row div svg { width:56px; height:56px; background:var(--card); border-radius:12px; padding:4px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn { background:var(--card); color:var(--text); border:1px solid #4a4a55; border-radius:10px; padding:8px 14px; cursor:pointer; font:inherit; font-size:14px; }
+  .btn.pri { background:var(--accent); color:#222; border-color:var(--accent); font-weight:600; }
+  pre { background:#18181b; padding:12px; border-radius:10px; overflow:auto; font-size:12.5px; margin:14px 0 0; }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#fff; color:#222; padding:8px 16px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; }
+  .help { background:var(--panel); border-radius:var(--r); padding:18px 22px; margin-top:34px; color:#d0d0d8; }
+  .help .ht { margin:0 0 6px; color:var(--text); }
+  .help code { color:var(--accent); }
+  .demo { font-size:18px; line-height:1.8; } .demo b { font-size:32px; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1><hand-emoji name="waving-hand"></hand-emoji> Meine Hand-Emoji-Bibliothek</h1>
+  <p>Klick auf eine Geste: kopieren oder als SVG/PNG speichern. Hautton, Größe und Hand (links/rechts) wirken auf alle.</p>
+</header>
+
+<div class="bar">
+  <div class="grp"><span>Hautton</span><div id="tones" class="grp"></div>
+    <input type="color" id="custom" value="#d9a066" title="Eigener Farbton"></div>
+  <div class="grp"><span>Größe</span><input type="range" id="size" min="24" max="160" value="80"><span id="sizeVal">80 px</span></div>
+  <div class="grp"><span>Hand</span><div class="seg"><button id="right" aria-pressed="true">Rechts</button><button id="left" aria-pressed="false">Links</button></div></div>
+  <div class="grp"><input type="search" id="q" placeholder="Suchen (z. B. daumen, ok, 👍)"></div>
+</div>
+
+<div class="chips" id="chips"></div>
+<main>
+  <div id="list"></div>
+
+  <section class="help">
+    <h2 class="ht">So nutzt du die Emojis</h2>
+    <p class="demo">Im Text, Größe folgt der Schrift: Super gemacht <hand-emoji name="thumbs-up" tone="medium-light"></hand-emoji> –
+      <b>groß <hand-emoji name="victory-hand" tone="dark"></hand-emoji></b></p>
+    <p><b>1. Auf Webseiten / in HTML:</b> <code>hand-emoji.js</code> einbinden und <code>&lt;hand-emoji name="ok" tone="medium"&gt;&lt;/hand-emoji&gt;</code> schreiben.
+      Größe über <code>font-size</code> oder <code>size="48px"</code>, Hautton über <code>tone</code> oder <code>skin="#c08a5b"</code>, linke Hand mit <code>flip</code>.</p>
+    <p><b>2. In Word, PowerPoint, Notion, Canva, Slack:</b> Geste anklicken → <i>PNG speichern</i> (scharf bis 512 px) oder <i>SVG speichern</i> (beliebig skalierbar) und als Bild einfügen.</p>
+    <p><b>3. Als Slack-/Teams-Emoji:</b> PNG in 128 px speichern und dort als „eigenes Emoji“ hochladen, z. B. als <code>:daumen-hoch-mittel:</code>.</p>
+    <p style="color:var(--muted);font-size:13px">Standard-Gesten: Google Noto Emoji (Apache-2.0 / SIL OFL 1.1). Zählgesten Eins/Zwei/Drei: mit Gemini (KI) erzeugt und im Noto-Stil vektorisiert. Neu bauen: <code>node quellen/build.mjs</code></p>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dtop">
+    <div class="big" id="dBig"></div>
+    <div><h2 id="dName" class="dn"></h2><div>ID: <code id="dId"></code></div><div id="dUc" style="color:var(--muted)"></div></div>
+  </div>
+  <div class="tones-row" id="dTones"></div>
+  <div class="btns">
+    <button class="btn pri" id="bPng">PNG speichern</button>
+    <select class="btn" id="pngSize"><option>64</option><option>128</option><option selected>256</option><option>512</option></select>
+    <button class="btn" id="bSvg">SVG speichern</button>
+    <button class="btn" id="bCopySvg">SVG kopieren</button>
+    <button class="btn" id="bCopyHtml">HTML kopieren</button>
+    <button class="btn" id="bClose" style="margin-left:auto">Schließen</button>
+  </div>
+  <pre id="dCode"></pre>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const H = window.HandEmoji;
+const state = { tone:'default', skin:null, size:80, flip:false, cat:'Alle', q:'', cur:null };
+const $ = (id) => document.getElementById(id);
+const opts = () => state.skin ? { skin:state.skin, flip:state.flip } : { tone:state.tone, flip:state.flip };
+const toast = (t) => { const e=$('toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'),1400); };
+const fileName = (g) => `hand-${g.id}-${state.skin ? 'eigen' : state.tone}${state.flip ? '-links' : ''}`;
+
+// Hautton-Knöpfe
+for (const [k, t] of Object.entries(H.tones)) {
+  const b = document.createElement('button');
+  b.className = 'tone'; b.style.background = t.swatch; b.title = t.name; b.dataset.k = k;
+  b.setAttribute('aria-pressed', k === state.tone);
+  b.onclick = () => { state.tone = k; state.skin = null; syncTones(); draw(); };
+  $('tones').appendChild(b);
+}
+function syncTones(){ document.querySelectorAll('.tone').forEach(b => b.setAttribute('aria-pressed', !state.skin && b.dataset.k === state.tone)); }
+$('custom').oninput = (e) => { state.skin = e.target.value; syncTones(); draw(); };
+$('size').oninput = (e) => { state.size = +e.target.value; $('sizeVal').textContent = state.size + ' px';
+  document.documentElement.style.setProperty('--size', state.size + 'px');
+  document.documentElement.style.setProperty('--cell', Math.max(130, state.size + 50) + 'px'); };
+$('right').onclick = () => { state.flip=false; $('right').setAttribute('aria-pressed',true); $('left').setAttribute('aria-pressed',false); draw(); };
+$('left').onclick  = () => { state.flip=true;  $('left').setAttribute('aria-pressed',true);  $('right').setAttribute('aria-pressed',false); draw(); };
+$('q').oninput = (e) => { state.q = e.target.value.trim().toLowerCase(); draw(); };
+
+// Kategorien
+const cats = ['Alle', ...new Set(H.gestures.map(g => g.cat))];
+cats.forEach(c => { const b=document.createElement('button'); b.className='chip'; b.textContent=c;
+  b.onclick=()=>{ state.cat=c; document.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed', x.textContent===c)); draw(); };
+  b.setAttribute('aria-pressed', c==='Alle'); $('chips').appendChild(b); });
+
+function draw() {
+  const list = $('list'); list.replaceChildren();
+  const match = (g) => (state.cat==='Alle' || g.cat===state.cat) &&
+    (!state.q || (g.name+' '+g.id+' '+g.tags+' '+g.emoji).toLowerCase().includes(state.q));
+  for (const c of cats.slice(1)) {
+    const items = H.gestures.filter(g => g.cat===c && match(g));
+    if (!items.length) continue;
+    const h = document.createElement('h2'); h.textContent = `${c} (${items.length})`; list.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'grid';
+    for (const g of items) {
+      const card = document.createElement('div'); card.className = 'card'; card.tabIndex = 0;
+      card.innerHTML = `<div class="pic">${H.svg(g.id, opts())}</div><div class="nm"></div><div class="uc"></div>`;
+      card.querySelector('.nm').textContent = g.name;
+      card.querySelector('.uc').textContent = g.own ? 'eigene Zählgeste' : 'wie ' + g.emoji;
+      card.onclick = () => openDlg(g);
+      card.onkeydown = (e) => { if (e.key==='Enter') openDlg(g); };
+      grid.appendChild(card);
+    }
+    list.appendChild(grid);
+  }
+  if (!list.children.length) list.textContent = 'Keine Geste gefunden.';
+  if (state.cur && $('dlg').open) fillDlg(state.cur);
+}
+
+function htmlSnippet(g) {
+  const a = state.skin ? `skin="${state.skin}"` : `tone="${state.tone}"`;
+  return `<hand-emoji name="${g.id}" ${a}${state.flip ? ' flip' : ''}></hand-emoji>`;
+}
+function fillDlg(g) {
+  $('dBig').innerHTML = H.svg(g.id, opts());
+  $('dName').textContent = g.name; $('dId').textContent = g.id;
+  $('dUc').textContent = (g.own ? 'Eigene Geste (kein Standard-Emoji)' : 'Entspricht dem Standard-Emoji ' + g.emoji) + (g.tones ? '' : ' · ohne Hauttöne');
+  $('dTones').replaceChildren();
+  for (const [k, t] of Object.entries(g.tones ? H.tones : {})) {
+    const d = document.createElement('div'); d.title = t.name; d.style.cursor='pointer';
+    d.innerHTML = H.svg(g.id, { tone:k, flip:state.flip });
+    d.onclick = () => { state.tone=k; state.skin=null; syncTones(); draw(); };
+    $('dTones').appendChild(d);
+  }
+  $('dCode').textContent = htmlSnippet(g);
+}
+function openDlg(g) { state.cur = g; fillDlg(g); $('dlg').showModal(); }
+$('bClose').onclick = () => $('dlg').close();
+
+function download(blob, name) { const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
+$('bSvg').onclick = () => { const g=state.cur; download(new Blob([H.svg(g.id, opts())],{type:'image/svg+xml'}), fileName(g)+'.svg'); };
+$('bCopySvg').onclick = async () => { await navigator.clipboard.writeText(H.svg(state.cur.id, opts())); toast('SVG kopiert'); };
+$('bCopyHtml').onclick = async () => { await navigator.clipboard.writeText(htmlSnippet(state.cur)); toast('HTML kopiert'); };
+$('bPng').onclick = () => {
+  const g = state.cur, px = +$('pngSize').value;
+  const img = new Image();
+  img.onload = () => { const c=document.createElement('canvas'); c.width=c.height=px;
+    c.getContext('2d').drawImage(img,0,0,px,px); c.toBlob(b => download(b, `${fileName(g)}-${px}.png`)); };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(H.svg(g.id, { ...opts(), size:px }));
+};
+draw();
+</script>
+</body>
+</html>
