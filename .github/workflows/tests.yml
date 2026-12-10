@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Takt-Checks
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Werkzeuge anzeigen
+        run: |
+          xcodebuild -version
+          xcrun --show-sdk-path
+          swiftc --version
+      - name: Fristen
+        run: zsh Tests/run-deadline-checks.sh
+      - name: Vorschläge
+        run: zsh Tests/run-proposal-checks.sh
+      - name: Schnellerfassung
+        run: zsh Tests/run-quick-capture-checks.sh
+      - name: Quellen
+        run: zsh Tests/run-source-checks.sh
