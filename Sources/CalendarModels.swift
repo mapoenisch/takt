@@ -114,7 +114,8 @@ struct CalendarOccurrence: Identifiable {
     let start: Date
     let end: Date
 
-    var isWorkBlock: Bool { entry.kind == .task && entry.workBlock != nil }
+    var isWorkBlock = false
+    var isDeadline: Bool { entry.kind == .task && !isWorkBlock }
     var isTimed: Bool { isWorkBlock || entry.timed }
 }
 
@@ -144,10 +145,20 @@ enum CalendarEngine {
     }
 
     static func occurrences(of entry: Entry, in interval: DateInterval, calendar: Calendar) -> [CalendarOccurrence] {
-        if entry.kind == .task, let block = entry.workBlock {
-            guard block.end > interval.start, block.start < interval.end else { return [] }
-            let id = "\(entry.id.uuidString):\(block.start.timeIntervalSinceReferenceDate)"
-            return [CalendarOccurrence(id: id, entry: entry, start: block.start, end: block.end)]
+        if entry.kind == .task {
+            var result: [CalendarOccurrence] = []
+            if let block = entry.workBlock, block.end > interval.start, block.start < interval.end {
+                result.append(CalendarOccurrence(id: "\(entry.id):work", entry: entry, start: block.start,
+                                                 end: block.end, isWorkBlock: true))
+            }
+            if let due = entry.due {
+                let deadline = entry.timed ? due : moveDay(due, from: plannerCalendar, to: calendar)
+                if interval.start <= deadline && deadline < interval.end {
+                    result.append(CalendarOccurrence(id: "\(entry.id):deadline", entry: entry,
+                                                     start: deadline, end: deadline))
+                }
+            }
+            return result
         }
         guard let rawFirst = entry.due, let rawEnd = entry.effectiveEnd(calendar: entry.timed ? calendar : plannerCalendar) else { return [] }
         let allDay = !entry.timed && entry.kind == .appointment

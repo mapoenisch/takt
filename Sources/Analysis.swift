@@ -305,6 +305,7 @@ enum Analyzer {
                     "id": $0.id.uuidString,
                     "title": $0.title,
                     "date": $0.due.map { displayDate($0, "yyyy-MM-dd") } ?? "",
+                    "time": $0.timed ? $0.due.map { displayDate($0, "HH:mm") } ?? "" : "",
                     "complete": $0.completed != nil
                 ] },
             "sources": numbered
@@ -331,7 +332,8 @@ enum Analyzer {
         auch ohne vorherige Antwort wichtig. Werbe- und Massenanfragen sowie generische LinkedIn-Kontaktanfragen
         ohne persönlichen Gesprächsinhalt liefern keine Vorschläge. Eine schon versandte Antwort erledigt
         ältere Bitten, sofern eine neuere Nachricht nichts Konkretes nachfordert. Keine doppelten Termine
-        oder Aufgaben zu alreadyPlanned. Wird eine neue Voraussetzung, ein Widerspruch oder ein unklarer
+        oder Aufgaben zu alreadyPlanned. Eine bereits gespeicherte Frist mit demselben Datum und derselben
+        Uhrzeit ist keine Aktualisierung. Wird eine neue Voraussetzung, ein Widerspruch oder ein unklarer
         Umstand zu einem offenen Eintrag belegt, erstelle einen Aktualisierungsvorschlag: relatedEntry ist seine id,
         und der neue Umstand steht in issues. Ansonsten relatedEntry = null. Verwende nie IDs erledigter Einträge.
 
@@ -402,8 +404,38 @@ enum Analyzer {
             projects.first { $0.name.localizedCaseInsensitiveCompare(candidate) == .orderedSame }
         }.first
         let focus = focuses.first { $0.localizedCaseInsensitiveCompare(finding.focus ?? "") == .orderedSame }
-        let facts = validatedFacts(finding.facts ?? [], sources: sources)
+        var facts = validatedFacts(finding.facts ?? [], sources: sources)
         var pending = validatedIssues(finding.issues ?? [], sources: sources)
+        if let target {
+            pending.removeAll { issue in
+                let options = issue.options.filter { $0.action != .leaveOpen }
+                return !options.isEmpty && options.allSatisfy { option in
+                    guard option.action == .record || option.action == .useSlot,
+                          let day = option.date else { return false }
+                    return ParsedSlot(date: day, time: option.time)?.matches(target) == true
+                }
+            }
+        }
+        if let target, let slot, let day = finding.date {
+            if slot.matches(target) || (!slot.timed && target.due.map { plannerCalendar.isDate($0, inSameDayAs: slot.date) } == true) {
+                let existingDates = (target.detail?.facts ?? []).filter {
+                    [.date, .time, .deadline].contains($0.kind)
+                }
+                facts.removeAll { fact in
+                    existingDates.contains { $0.kind == fact.kind && $0.evidence == fact.evidence }
+                }
+            } else if !pending.contains(where: { issue in
+                issue.options.contains { $0.action == .useSlot && $0.date == day && $0.time == finding.time }
+            }) {
+                let label = target.kind == .task ? "Frist" : "Terminzeitpunkt"
+                pending.append(ReviewIssue(kind: .notice, prompt: "\(label) gemäß der Quelle aktualisieren?",
+                    evidence: evidence, options: [
+                        ReviewOption(title: "\(label) auf \(displayDate(slot.date, slot.timed ? "dd.MM.yyyy, HH:mm" : "dd.MM.yyyy")) setzen",
+                                     action: .useSlot, date: day, time: finding.time),
+                        ReviewOption(title: "Bestehenden Eintrag beibehalten", action: .record)
+                    ]))
+            }
+        }
         for fact in facts where fact.kind == .requirement {
             if !pending.contains(where: { $0.kind == .prerequisite &&
                 ($0.evidence == fact.evidence || $0.prompt.localizedStandardContains(fact.value)) }) {

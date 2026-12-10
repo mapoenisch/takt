@@ -159,16 +159,17 @@ struct PlannerView: View {
         .background(Tone.canvas)
         .background { WindowAccessor { windowObserver.attach(to: $0) } }
         .onAppear { captureShortcut.register() }
-        .onAppear { apple.refresh(around: selectedDay) }
-        .onChange(of: selectedDay) { _, day in apple.refresh(around: day) }
+        .onAppear { refreshAppleSources() }
+        .onChange(of: selectedDay) { _, _ in refreshAppleSources() }
+        .onChange(of: store.isDemo) { _, _ in refreshAppleSources(force: true) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                apple.refresh(around: selectedDay, force: true)
+                refreshAppleSources(force: true)
                 store.refreshNotifications(force: true)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
-            apple.refresh(around: selectedDay, force: true)
+            refreshAppleSources(force: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: CaptureShortcut.requested)) { _ in
             windowObserver.activate()
@@ -892,6 +893,11 @@ struct PlannerView: View {
         var entry = Entry(kind: .task, project: store.current.planGoals.first(where: { $0.id == goalID })?.project)
         entry.goalID = goalID
         sheet = .entry(entry, nil, initialPredecessors: predecessorID.map { [$0] } ?? [])
+    }
+
+    private func refreshAppleSources(force: Bool = false) {
+        guard !store.isDemo else { return }
+        apple.refresh(around: selectedDay, force: force)
     }
 
     private func openCalendarOccurrence(_ occurrence: CalendarOccurrence) {

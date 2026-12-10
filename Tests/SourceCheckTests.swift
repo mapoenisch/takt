@@ -30,6 +30,37 @@ struct SourceCheckTests {
         workspace.entries[0].completed = .now
         precondition(PlannerStore.newSuggestions([repeated, different], in: workspace).map(\.id) == [different.id])
 
+        let planner = PlannerStore()
+        planner.leaveDemo()
+        planner.changeSettings { $0.daily = false }
+        planner.showDemo()
+        planner.changeSettings { $0.daily = true }
+        precondition(!planner.data.settings.daily)
+        planner.leaveDemo()
+        precondition(!planner.current.settings.daily)
+
+        let quote = "Am 11. Dezember 2026 bis 16:00 Uhr"
+        var source = SourceText(key: "test.md", label: "Projektordner", title: "Test", received: nil,
+                                text: quote, link: nil, context: "")
+        let deadline = ParsedSlot(date: "2026-12-11", time: "16:00")!.date
+        let savedFact = ExtractedFact(kind: .deadline, value: "11. Dezember 2026, 16:00 Uhr", evidence: quote)
+        let saved = Entry(title: "Checkliste", due: deadline, timed: true, detail: EntryDetail(facts: [savedFact]))
+        var finding = Finding(source: 0, kind: .task, title: saved.title, date: "2026-12-11", time: "16:00",
+                              evidence: quote, reason: "Frist ergänzen", relatedEntry: saved.id.uuidString,
+                              facts: [FactFinding(source: 0, kind: .deadline, value: "2026-12-11 um 16:00 Uhr", evidence: quote)],
+                              issues: [IssueFinding(source: 0, kind: .notice, prompt: "Frist ergänzen?", evidence: quote,
+                                                    options: [ReviewOption(title: "Frist eintragen", action: .record,
+                                                                           date: "2026-12-11", time: "16:00")], preferred: 0)])
+        precondition(Analyzer.proposal(for: finding, from: [source], projects: [], entries: [saved]) == nil)
+        finding.time = "15:00"
+        finding.evidence = "Am 11. Dezember 2026 bis 15:00 Uhr"
+        finding.facts = nil
+        finding.issues = nil
+        source.text = finding.evidence
+        let changed = Analyzer.proposal(for: finding, from: [source], projects: [], entries: [saved])
+        precondition(changed?.entry.detail?.pending.first?.options.first?.action == .useSlot)
+        precondition(changed?.entry.detail?.pending.first?.options.first?.time == "15:00")
+
         let now = Date.now
         let day = displayDate(now, "yyyy-MM-dd")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

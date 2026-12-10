@@ -196,9 +196,19 @@ struct SettingsWorkspace: View {
                 case .general: generalSettings
                 case .views: viewSettings
                 case .calendars: calendarSettings
-                case .apple: AppleSourcesSettings(apple: apple, planner: store)
+                case .apple:
+                    if store.isDemo {
+                        note("Wechsle zu „Mein Plan“, um deine Apple-Quellen zu verbinden.")
+                    } else {
+                        AppleSourcesSettings(apple: apple, planner: store)
+                    }
                 case .exchange: exchangeSettings
-                case .sources: SourcesView(store: store)
+                case .sources:
+                    if store.isDemo {
+                        note("Wechsle zu „Mein Plan“, um Quellen zu verbinden oder zu prüfen.")
+                    } else {
+                        SourcesView(store: store)
+                    }
                 case .memory: memorySettings
                 case .globalInstructions: globalInstructions
                 case .projectInstructions: projectInstructions

@@ -222,6 +222,11 @@ struct ParsedSlot {
     var date: Date
     var timed: Bool
 
+    func matches(_ entry: Entry) -> Bool {
+        guard let due = entry.due, timed == entry.timed else { return false }
+        return plannerCalendar.isDate(date, equalTo: due, toGranularity: timed ? .minute : .day)
+    }
+
     init?(date day: String, time: String?) {
         guard let day = parseDay(day) else { return nil }
         date = day
