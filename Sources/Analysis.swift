@@ -428,9 +428,12 @@ enum Analyzer {
                 issue.options.contains { $0.action == .useSlot && $0.date == day && $0.time == finding.time }
             }) {
                 let label = target.kind == .task ? "Frist" : "Terminzeitpunkt"
-                pending.append(ReviewIssue(kind: .notice, prompt: "\(label) gemäß der Quelle aktualisieren?",
+                let proposed = displayDate(slot.date, slot.timed ? "dd.MM.yyyy, HH:mm" : "dd.MM.yyyy")
+                // Der vorgeschlagene Zeitpunkt gehört zur Frage, damit eine beantwortete
+                // frühere Verschiebung spätere Verschiebungen nicht unterdrückt.
+                pending.append(ReviewIssue(kind: .notice, prompt: "\(label) gemäß der Quelle auf \(proposed) aktualisieren?",
                     evidence: evidence, options: [
-                        ReviewOption(title: "\(label) auf \(displayDate(slot.date, slot.timed ? "dd.MM.yyyy, HH:mm" : "dd.MM.yyyy")) setzen",
+                        ReviewOption(title: "\(label) auf \(proposed) setzen",
                                      action: .useSlot, date: day, time: finding.time),
                         ReviewOption(title: "Bestehenden Eintrag beibehalten", action: .record)
                     ]))
