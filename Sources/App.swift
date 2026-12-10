@@ -129,7 +129,10 @@ struct PlannerView: View {
     }
     private func appointments(on day: Date) -> [CalendarOccurrence] {
         let cal = store.current.calendarOptions.calendar
-        let start = cal.startOfDay(for: isDate(day, today) ? now : day.addingTimeInterval(12 * 3600))
+        // Das Blattdatum gilt im Planer-Kalender; für die Abfrage wird derselbe Kalendertag
+        // in den eingestellten Kalender übertragen, unabhängig von dessen Zeitzone.
+        let start = isDate(day, today) ? cal.startOfDay(for: now)
+            : cal.startOfDay(for: CalendarEngine.moveDay(day, from: plannerCalendar, to: cal))
         let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
         return CalendarEngine.occurrences(in: DateInterval(start: start, end: end),
                                           entries: calendarEntries,
