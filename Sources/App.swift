@@ -97,6 +97,7 @@ struct PlannerView: View {
     @State private var recurringOccurrence: CalendarOccurrence?
     @State private var filter = ""
     @State private var showCompleted = false
+    @State private var showFilters = false
     @State private var showSourceDetails = false
     @State private var blockedEntry: Entry?
     @State private var confirmBlocked = false
@@ -106,6 +107,10 @@ struct PlannerView: View {
     @FocusState private var searchFocus: Bool
     @FocusState private var mainViewFocus: MainView?
     @State private var selectedDay = plannerCalendar.startOfDay(for: .now)
+    @AppStorage("takt.tornDay") private var tornDay: Double = 0
+    @State private var tearing = false
+    @State private var revealing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let ticker = Timer.publish(every: 45, on: .main, in: .common).autoconnect()
 
     private var calendar: Calendar { plannerCalendar }
@@ -114,13 +119,17 @@ struct PlannerView: View {
     private var today: Date { calendar.startOfDay(for: now) }
     private var open: [Entry] { store.entries.filter { $0.completed == nil } }
     private var late: [Entry] { open.filter { $0.kind == .task && isLate($0) }.sorted(by: ordered) }
-    private var todayTasks: [Entry] {
+    private var todayTasks: [Entry] { tasks(on: today) }
+    /// Das oberste Blatt: heute, oder morgen, wenn heute schon abgerissen ist.
+    private var torn: Bool { tornDay == today.timeIntervalSinceReferenceDate }
+    private var sheetDay: Date { torn ? calendar.date(byAdding: .day, value: 1, to: today) ?? today : today }
+    private func tasks(on day: Date) -> [Entry] {
         open.filter { $0.kind == .task && !isLate($0) &&
-            (isDate($0.due, today) || isDate($0.workBlock?.start, today)) }.sorted(by: ordered)
+            (isDate($0.due, day) || isDate($0.workBlock?.start, day)) }.sorted(by: ordered)
     }
-    private var todayAppointments: [CalendarOccurrence] {
+    private func appointments(on day: Date) -> [CalendarOccurrence] {
         let cal = store.current.calendarOptions.calendar
-        let start = cal.startOfDay(for: now)
+        let start = cal.startOfDay(for: isDate(day, today) ? now : day.addingTimeInterval(12 * 3600))
         let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
         return CalendarEngine.occurrences(in: DateInterval(start: start, end: end),
                                           entries: calendarEntries,
@@ -147,16 +156,14 @@ struct PlannerView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar.frame(width: 214)
-            Rectangle().fill(Tone.line).frame(width: 1)
             VStack(spacing: 0) {
                 toolbar
-                Rectangle().fill(Tone.line).frame(height: 1)
                 workspaceBody
             }
         }
         .font(.system(size: 13))
         .foregroundStyle(Tone.ink)
-        .background(Tone.canvas)
+        .background(Tone.backing)
         .background { WindowAccessor { windowObserver.attach(to: $0) } }
         .onAppear { captureShortcut.register() }
         .onAppear { refreshAppleSources() }
@@ -268,7 +275,7 @@ struct PlannerView: View {
 
     @ViewBuilder private var workspaceBody: some View {
         if search.isEmpty && destination == .calendar {
-            CalendarWorkspaceView(
+            onSheet { CalendarWorkspaceView(
                 entries: calendarEntries,
                 layers: calendarLayers,
                 preferences: store.current.calendarOptions,
@@ -285,10 +292,10 @@ struct PlannerView: View {
                 editOccurrence: { occurrence in openCalendarOccurrence(occurrence) },
                 tasksToPlan: open.filter { $0.kind == .task && $0.workBlock == nil }.sorted(by: ordered),
                 planTask: { id, date in planTask(id, at: date) }
-            )
+            ) }
         } else if search.isEmpty && destination == .goals {
-            VStack(alignment: .leading, spacing: 14) {
-                header
+            onSheet { VStack(alignment: .leading, spacing: 14) {
+                header()
                 GoalCanvasView(
                     store: store,
                     openEntry: { entry in sheet = .entry(entry, nil) },
@@ -298,43 +305,59 @@ struct PlannerView: View {
                 )
             }
             .padding(.horizontal, 28)
-            .padding(.top, 26)
+            .padding(.top, 22)
             .padding(.bottom, 22)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
         } else if search.isEmpty && destination == .sources {
-            SettingsWorkspace(store: store, apple: apple, section: $settingsSection)
+            onSheet { SettingsWorkspace(store: store, apple: apple, section: $settingsSection) }
         } else {
             GeometryReader { proxy in
-                let split = destination == .today && search.isEmpty && proxy.size.width >= 818
-                HStack(spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            header
-                            mainContent
-                            if destination == .today && search.isEmpty && !split { dayPanel(inline: true) }
+                let isToday = destination == .today && search.isEmpty
+                let split = isToday && proxy.size.width >= 860
+                HStack(alignment: .top, spacing: 0) {
+                    onSheet(trailing: split ? 6 : 18) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 24) {
+                                header(compact: proxy.size.width < 760)
+                                mainContent
+                                if isToday && !split { dayPanel(inline: true) }
+                                if isToday { tearFoot }
+                            }
+                            .frame(maxWidth: 880, alignment: .leading)
+                            .padding(.horizontal, proxy.size.width >= 730 ? 38 : 26)
+                            .padding(.top, isToday ? 14 : 26)
+                            .padding(.bottom, 32)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
-                        .frame(maxWidth: 880, alignment: .leading)
-                        .padding(.horizontal, proxy.size.width >= 730 ? 38 : 28)
-                        .padding(.top, 34)
-                        .padding(.bottom, 32)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
+                    .rotationEffect(.degrees(isToday && tearing && !reduceMotion ? 7 : 0), anchor: .topLeading)
+                    .offset(y: isToday && tearing && !reduceMotion ? 140 : 0)
+                    .opacity(isToday && (tearing || revealing) ? 0 : 1)
                     if split {
-                        Rectangle().fill(Tone.line).frame(width: 1)
                         ScrollView { dayPanel(inline: false) }
+                            .scrollIndicators(.never)
                             .frame(width: 282)
-                            .background(Tone.panel)
                     }
                 }
             }
         }
     }
 
+    /// Legt eine Ansicht als Kalenderblatt auf die Rückwand.
+    private func onSheet<Content: View>(trailing: CGFloat = 18, @ViewBuilder _ content: () -> Content) -> some View {
+        PaperSheet { content() }
+            .padding(.leading, 4)
+            .padding(.trailing, trailing)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
                 Mark(light: true)
-                Text("Takt").font(.system(size: 20, weight: .semibold)).tracking(-0.5)
+                Text("Takt").font(.system(size: 20, weight: .bold)).tracking(-0.4)
+                    .foregroundStyle(Tone.onBacking)
                 Spacer(minLength: 0)
             }
             .padding(.top, 52)
@@ -354,18 +377,30 @@ struct PlannerView: View {
                     nav(.proposals, count: activeProposals.count)
                     nav(.files)
                     nav(.completed)
-                    DisclosureGroup("Filter") {
-                        ForEach(PlannerFilter.allCases) { nav(.filtered($0)) }
+                    Button { withAnimation(.easeOut(duration: 0.18)) { showFilters.toggle() } } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                                .rotationEffect(.degrees(showFilters ? 90 : 0))
+                                .frame(width: 19)
+                            Text("Filter").fontWeight(.medium)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Tone.onBacking)
+                        .padding(.horizontal, 9).frame(height: 30)
                     }
-                    .padding(.leading, 9)
-                    .padding(.top, 8)
-                    Rectangle().fill(Tone.line).frame(height: 1).padding(.vertical, 16).padding(.horizontal, 8)
+                    .buttonStyle(RowStyle(onBacking: true))
+                    .padding(.top, 6)
+                    .accessibilityValue(showFilters ? "Ausgeklappt" : "Eingeklappt")
+                    if showFilters {
+                        ForEach(PlannerFilter.allCases) { nav(.filtered($0)).padding(.leading, 12) }
+                    }
+                    Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 16).padding(.horizontal, 8)
                     HStack {
-                        Text("Projekte").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tone.muted)
+                        Text("Projekte").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tone.onBackingMuted)
                         Spacer()
                         Button { sheet = .project(Project(name: "", color: store.projects.count % 5)) } label: {
-                            Image(systemName: "plus").frame(width: 24, height: 24)
-                        }.buttonStyle(RowStyle()).help("Projekt erstellen").accessibilityLabel("Projekt erstellen")
+                            Image(systemName: "plus").foregroundStyle(Tone.onBacking).frame(width: 24, height: 24)
+                        }.buttonStyle(RowStyle(onBacking: true)).help("Projekt erstellen").accessibilityLabel("Projekt erstellen")
                     }
                     .padding(.leading, 10)
                     ForEach(store.projects) { project in
@@ -374,15 +409,17 @@ struct PlannerView: View {
                 }.padding(.bottom, 12)
             }
             nav(.sources)
-            Rectangle().fill(Tone.line).frame(height: 1).padding(.vertical, 10).padding(.horizontal, 8)
+            Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 10).padding(.horizontal, 8)
             HStack(spacing: 7) {
-                Circle().fill(store.data.hasSources ? Tone.pine : Tone.muted).frame(width: 6, height: 6)
+                Circle().fill(store.data.hasSources ? Tone.onBacking : .clear)
+                    .overlay { Circle().strokeBorder(Tone.onBackingMuted, lineWidth: 1) }
+                    .frame(width: 7, height: 7)
                 Text(store.scanning ? "Codex prüft Quellen" : store.data.hasSources ? "Quellen verbunden" : "Lokaler Arbeitsbereich")
                     .font(.system(size: 11)).lineLimit(1)
-            }.foregroundStyle(Tone.muted).padding(.horizontal, 10).padding(.bottom, 16)
+            }.foregroundStyle(Tone.onBackingMuted).padding(.horizontal, 10).padding(.bottom, 16)
         }
         .padding(.horizontal, 12)
-        .background(Tone.rail)
+        .background(Tone.backing)
     }
 
     private func nav(_ item: Destination, count: Int? = nil, project: Project? = nil) -> some View {
@@ -392,24 +429,26 @@ struct PlannerView: View {
         } label: {
             HStack(spacing: 9) {
                 if let project {
-                    Image(systemName: project.icon).font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Tone.project(project.color)).frame(width: 17)
+                    Image(systemName: project.icon).font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Tone.project(project.color))
+                        .frame(width: 19, height: 19)
+                        .background(Tone.canvas, in: RoundedRectangle(cornerRadius: 3))
                         .accessibilityHidden(true)
                 } else {
-                    Image(systemName: item.symbol).font(.system(size: 14, weight: .medium)).frame(width: 17)
+                    Image(systemName: item.symbol).font(.system(size: 14, weight: .medium)).frame(width: 19)
                 }
-                Text(project?.name ?? item.title).fontWeight(active ? .semibold : .medium).lineLimit(1)
+                Text(project?.name ?? item.title).fontWeight(active ? .bold : .medium).lineLimit(1)
                 Spacer(minLength: 3)
                 if let count, count > 0 {
                     Text(count, format: .number).font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(active ? Tone.blue : Tone.muted)
+                        .foregroundStyle(active ? Tone.onBacking : Tone.onBackingMuted)
                 }
             }
-            .frame(height: 35)
+            .frame(height: 34)
             .padding(.horizontal, 9)
-            .foregroundStyle(active ? Tone.blue : Tone.ink)
+            .foregroundStyle(Tone.onBacking)
         }
-        .buttonStyle(RowStyle(selected: active))
+        .buttonStyle(RowStyle(selected: active, onBacking: true))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -431,8 +470,9 @@ struct PlannerView: View {
             .padding(.horizontal, 10)
             .frame(minWidth: 105, idealWidth: 222, maxWidth: 222)
             .frame(height: 33)
-            .background(Tone.raised, in: RoundedRectangle(cornerRadius: 7))
-            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(searchFocus ? Tone.blue : Tone.line) }
+            .foregroundStyle(Tone.ink)
+            .background(Tone.canvas, in: RoundedRectangle(cornerRadius: 5))
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(searchFocus ? Tone.onBacking : .clear, lineWidth: 2) }
             mainViewSwitcher
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 4)
@@ -445,11 +485,11 @@ struct PlannerView: View {
                         Text("Beispielansicht").fontWeight(.medium)
                         Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold))
                         Text("Mein Plan").fontWeight(.semibold)
-                    }.foregroundStyle(Tone.blue)
+                    }.foregroundStyle(Tone.onBacking)
                 }.buttonStyle(.plain).help("Zum eigenen Plan wechseln")
             }
             Button { sheet = .capture } label: { Label("Aufgabe", systemImage: "plus") }
-                .buttonStyle(ActionStyle(primary: true))
+                .buttonStyle(ActionStyle(primary: true, onBacking: true))
                 .keyboardShortcut("n")
                 .help(captureShortcut.registered ? "Aufgabe erfassen · ⌘N · systemweit ⌃⇧N" : "Aufgabe erfassen · ⌘N")
             Menu {
@@ -458,12 +498,12 @@ struct PlannerView: View {
                 Button("Projekt erstellen") { sheet = .project(Project(name: "", color: store.projects.count % 5)) }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 18)
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).tint(Tone.onBacking)
                 .fixedSize().help("Weitere Einträge").accessibilityLabel("Weitere Einträge")
             Button("Suche fokussieren") { searchFocus = true }.keyboardShortcut("f").hidden()
                 .frame(width: 0, height: 0).accessibilityHidden(true)
         }
-        .padding(.horizontal, 24).frame(height: 52)
+        .padding(.leading, 4).padding(.trailing, 20).frame(height: 52)
         .padding(.top, 22)
         .background {
             Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) {
@@ -482,8 +522,7 @@ struct PlannerView: View {
             }
         }
         .padding(3)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tone.line).allowsHitTesting(false) }
+        .background(Tone.backingDeep, in: RoundedRectangle(cornerRadius: 6))
         .help("Zwischen Aufgabenansicht und Kalenderansicht wechseln")
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ansichtsumschalter")
@@ -497,10 +536,10 @@ struct PlannerView: View {
         return Button(action: action) {
             Label(title, systemImage: symbol)
                 .font(.system(size: 12, weight: active ? .semibold : .medium))
-                .foregroundStyle(active ? .white : Tone.ink)
+                .foregroundStyle(active ? Tone.ink : Tone.onBacking)
                 .padding(.horizontal, 10)
                 .frame(height: 27)
-                .background(active ? Tone.action : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(active ? Tone.canvas : .clear, in: RoundedRectangle(cornerRadius: 4))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -508,7 +547,37 @@ struct PlannerView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private var header: some View {
+    @ViewBuilder private func header(compact: Bool = false) -> some View {
+        if search.isEmpty, destination == .today { sheetHeader(compact: compact) } else { pageHeader }
+    }
+
+    /// Kopf des Tagesblatts: große Tageszahl, Wochentag, Monat und Kalenderwoche.
+    private func sheetHeader(compact: Bool) -> some View {
+        let day = sheetDay
+        let sunday = calendar.component(.weekday, from: day) == 1
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .lastTextBaseline, spacing: compact ? 14 : 22) {
+                Text(displayDate(day, "d"))
+                    .font(Print.dayNumber(compact ? 104 : 150))
+                    .tracking(-2)
+                    .foregroundStyle(sunday ? Tone.red : Tone.ink)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(displayDate(day, "EEEE")).font(.system(size: compact ? 24 : 30, weight: .bold)).tracking(-0.6)
+                        .foregroundStyle(sunday ? Tone.red : Tone.ink)
+                    Text("\(displayDate(day, "MMMM yyyy")) · KW \(calendar.component(.weekOfYear, from: day))")
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Tone.muted)
+                }
+                .padding(.bottom, compact ? 10 : 16)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel((torn ? "Morgen, " : "Heute, ") + displayDate(day, "EEEE, d. MMMM yyyy"))
+            .accessibilityAddTraits(.isHeader)
+            Rectangle().fill(Tone.ink).frame(height: 2)
+        }
+    }
+
+    private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(search.isEmpty ? currentProject?.name ?? destination.title : "Suche")
@@ -519,10 +588,6 @@ struct PlannerView: View {
                         Image(systemName: "ellipsis.circle").font(.system(size: 17))
                     }.buttonStyle(.plain).foregroundStyle(Tone.muted).accessibilityLabel("Projekt bearbeiten")
                 }
-            }
-            if search.isEmpty, destination == .today {
-                Text(displayDate(now, "EEEE, d. MMMM yyyy"))
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Tone.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -601,11 +666,31 @@ struct PlannerView: View {
     }
 
     private var todayContent: some View {
-        VStack(alignment: .leading, spacing: 25) {
+        let day = sheetDay
+        let dayTasks = tasks(on: day)
+        let dayAppointments = appointments(on: day)
+        let leftover = torn ? tasks(on: today) : []
+        return VStack(alignment: .leading, spacing: 25) {
+            if torn {
+                HStack(spacing: 10) {
+                    Image(systemName: "scissors").foregroundStyle(Tone.muted).accessibilityHidden(true)
+                    Text("\(displayDate(today, "EEEE")) ist abgerissen.").fontWeight(.medium)
+                    Spacer(minLength: 8)
+                    Button("Blatt zurückholen") { restoreSheet() }.buttonStyle(ActionStyle(compact: true))
+                }
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(Tone.panel, in: RoundedRectangle(cornerRadius: 4))
+            }
             if !late.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
-                    sectionTitle("Überfällig", count: late.count, color: Tone.rust)
+                    sectionTitle("Überfällig", count: late.count, color: Tone.red)
                     entryList(late)
+                }
+            }
+            if !leftover.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    sectionTitle("Von \(displayDate(today, "EEEE")) übrig", count: leftover.count, color: Tone.ochre)
+                    entryList(leftover)
                 }
             }
             let portal = store.portalSuggestions.filter { $0.isAvailable(at: now) }
@@ -630,15 +715,35 @@ struct PlannerView: View {
                     entryList(followUps)
                 }
             }
-            if !store.isDemo { sourceOverview }
             VStack(alignment: .leading, spacing: 7) {
-                sectionTitle("Aufgaben für heute", count: todayTasks.count)
-                if todayTasks.isEmpty {
-                    empty("Keine Aufgaben für heute", message: "Hier stehen fällige Aufgaben und geplante Arbeitszeiten.", action: "Aufgabe erfassen") { sheet = .capture }
+                sectionTitle("Termine", count: dayAppointments.count)
+                if dayAppointments.isEmpty {
+                    Text("Keine Termine an diesem Tag").foregroundStyle(Tone.muted)
+                        .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .top) { Rectangle().fill(Tone.line).frame(height: 1) }
+                        .overlay(alignment: .bottom) { Rectangle().fill(Tone.line).frame(height: 1) }
                 } else {
-                    entryList(todayTasks)
+                    VStack(spacing: 0) {
+                        Rectangle().fill(Tone.line).frame(height: 1)
+                        ForEach(dayAppointments) { occurrence in
+                            appointmentRow(occurrence)
+                            Rectangle().fill(Tone.line).frame(height: 1)
+                        }
+                    }
                 }
-                if !todayTasks.isEmpty {
+                Button { newEntry(.appointment, due: day) } label: {
+                    Label("Termin hinzufügen", systemImage: "plus")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.blue)
+                        .padding(.horizontal, 8).frame(height: 32)
+                }.buttonStyle(RowStyle())
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                sectionTitle("Aufgaben", count: dayTasks.count)
+                if dayTasks.isEmpty {
+                    empty(torn ? "Für morgen ist nichts eingetragen" : "Keine Aufgaben für heute",
+                          message: "Hier stehen fällige Aufgaben und geplante Arbeitszeiten.", action: "Aufgabe erfassen") { sheet = .capture }
+                } else {
+                    entryList(dayTasks)
                     Button { sheet = .capture } label: {
                         Label("Aufgabe hinzufügen", systemImage: "plus")
                             .font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.blue)
@@ -658,7 +763,55 @@ struct PlannerView: View {
                     if showCompleted { entryList(done) }
                 }
             }
+            if !store.isDemo { sourceOverview }
         }
+    }
+
+    /// Fuß des Tagesblatts: die Abrisskante mit der Abreiß-Aktion.
+    private var tearFoot: some View {
+        HStack(spacing: 14) {
+            Rectangle().fill(.clear).frame(height: 2)
+                .overlay {
+                    GeometryReader { proxy in
+                        Path { path in
+                            path.move(to: CGPoint(x: 0, y: 1))
+                            path.addLine(to: CGPoint(x: proxy.size.width, y: 1))
+                        }.stroke(Tone.perforation, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.1, 5]))
+                    }
+                }
+                .accessibilityHidden(true)
+            if !torn {
+                Button { tearOff() } label: { Label("Tag abreißen", systemImage: "scissors") }
+                    .buttonStyle(ActionStyle(primary: true))
+                    .help("Heutiges Blatt abreißen und das Blatt für morgen zeigen")
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private func tearOff() {
+        let day = today.timeIntervalSinceReferenceDate
+        guard !reduceMotion else {
+            withAnimation(.easeInOut(duration: 0.2)) { tornDay = day }
+            return
+        }
+        withAnimation(.easeIn(duration: 0.34)) { tearing = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                tornDay = day
+                tearing = false
+                revealing = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                withAnimation(.easeOut(duration: 0.24)) { revealing = false }
+            }
+        }
+    }
+
+    private func restoreSheet() {
+        withAnimation(.easeOut(duration: 0.2)) { tornDay = 0 }
     }
 
     private var sourceOverview: some View {
@@ -694,7 +847,7 @@ struct PlannerView: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 9))
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 4))
     }
 
     private func sourceStatus(_ check: SourceCheck, stale: Bool) -> some View {
@@ -962,111 +1115,137 @@ struct PlannerView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 9))
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
 extension PlannerView {
+    /// Rechte Spalte: das nächste Blatt im Stapel, die Woche und der oberste Vorschlag.
+    /// Breit liegt sie auf der Rückwand, schmal als Feld unten auf dem Blatt.
     private func dayPanel(inline: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 12) {
+        let next = calendar.date(byAdding: .day, value: 1, to: sheetDay) ?? sheetDay
+        let fg: Color = inline ? Tone.ink : Tone.onBacking
+        let sub: Color = inline ? Tone.muted : Tone.onBackingMuted
+        return VStack(alignment: .leading, spacing: 22) {
+            nextSheet(next)
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Diese Woche").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    Text("Diese Woche").font(.system(size: 14, weight: .semibold)).foregroundStyle(fg)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button { pickDay(today) } label: {
                         Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold))
-                            .frame(width: 26, height: 24)
-                    }.buttonStyle(RowStyle()).help("Kalender öffnen").accessibilityLabel("Kalender öffnen")
+                            .foregroundStyle(fg).frame(width: 26, height: 24)
+                    }.buttonStyle(RowStyle(onBacking: !inline)).help("Kalender öffnen").accessibilityLabel("Kalender öffnen")
                 }
                 weekStrip
             }
-            Rectangle().fill(Tone.line).frame(height: 1)
-            VStack(alignment: .leading, spacing: 12) {
-                sectionTitle("Termine heute", count: todayAppointments.count)
-                if todayAppointments.isEmpty {
-                    Text("Keine Termine geplant").foregroundStyle(Tone.muted).font(.system(size: 12))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(todayAppointments) { occurrence in appointmentRow(occurrence) }
-                    }
-                }
-                Button { newEntry(.appointment, due: today) } label: {
-                    Label("Termin hinzufügen", systemImage: "plus")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.blue)
-                        .padding(.horizontal, 6).frame(height: 28)
-                }.buttonStyle(RowStyle())
-            }
-            Rectangle().fill(Tone.line).frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "text.magnifyingglass").foregroundStyle(Tone.blue).accessibilityHidden(true)
-                    Text("Codex-Vorschläge").font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                }
+                Text("Vorschläge").font(.system(size: 14, weight: .semibold)).foregroundStyle(fg)
+                    .accessibilityAddTraits(.isHeader)
                 if let first = activeProposals.first {
-                    Text(activeProposals.count == 1 ? "1 Vorschlag wartet auf Prüfung" : "\(activeProposals.count) Vorschläge warten auf Prüfung")
-                        .font(.system(size: 11)).foregroundStyle(Tone.muted)
                     Button { sheet = .entry(first.entry, first) } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(first.entry.origin?.label ?? "Quelle").foregroundStyle(Tone.blue)
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(first.entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
-                                .multilineTextAlignment(.leading)
+                        PaperSheet(stacked: activeProposals.count > 1) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(first.entry.title).font(.system(size: 14, weight: .semibold)).lineLimit(3)
+                                    .multilineTextAlignment(.leading).foregroundStyle(Tone.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(first.entry.origin?.label ?? "Quelle").lineLimit(1)
+                                    Text("· 1 / \(activeProposals.count)").monospacedDigit()
+                                    Spacer(minLength: 6)
+                                    Text("Prüfen").fontWeight(.semibold).foregroundStyle(Tone.blue)
+                                }
+                                .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                            }
+                            .padding(14)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(11)
-                        .background(Tone.raised, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tone.line).allowsHitTesting(false) }
-                    }.buttonStyle(RowStyle())
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Vorschlag prüfen: \(first.entry.title)")
+                    .accessibilityHint("1 von \(activeProposals.count)")
                     Button { navigate(.proposals) } label: {
                         HStack(spacing: 5) {
-                            Text("Alle Vorschläge ansehen")
+                            Text("Alle \(activeProposals.count) Vorschläge")
                             Image(systemName: "arrow.right").font(.system(size: 9, weight: .semibold))
-                        }.foregroundStyle(Tone.blue).font(.system(size: 11, weight: .semibold))
-                    }.buttonStyle(.plain)
+                        }.foregroundStyle(fg).font(.system(size: 12, weight: .semibold))
+                    }.buttonStyle(.plain).padding(.top, 6)
                 } else {
                     Text(store.data.hasSources ? "Keine offenen Vorschläge" : "Verbinde Mail, einen Ordner oder ein Projekt für deinen täglichen Check.")
-                        .font(.system(size: 12)).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(sub).fixedSize(horizontal: false, vertical: true)
                     Button(store.data.hasSources ? "Check ansehen" : "Quellen einrichten") { navigate(.sources) }
-                        .buttonStyle(ActionStyle(compact: true))
+                        .buttonStyle(ActionStyle(compact: true, onBacking: !inline))
                 }
             }
         }
-        .padding(inline ? 18 : 20)
-        .padding(.top, inline ? 0 : 17)
+        .padding(.leading, inline ? 18 : 4)
+        .padding(.trailing, inline ? 18 : 20)
+        .padding(.vertical, inline ? 18 : 4)
+        .padding(.bottom, inline ? 0 : 24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: inline ? 10 : 0))
+        .background(inline ? Tone.panel : .clear, in: RoundedRectangle(cornerRadius: inline ? 4 : 0))
+    }
+
+    /// Das nächste Blatt im Stapel, mit seiner Tageszahl.
+    private func nextSheet(_ day: Date) -> some View {
+        let sunday = calendar.component(.weekday, from: day) == 1
+        let appointmentCount = appointments(on: day).count
+        let taskCount = tasks(on: day).count
+        let summary = [appointmentCount == 1 ? "1 Termin" : "\(appointmentCount) Termine",
+                       taskCount == 1 ? "1 Aufgabe" : "\(taskCount) Aufgaben"].joined(separator: " · ")
+        return Button { pickDay(day) } label: {
+            PaperSheet {
+                HStack(alignment: .lastTextBaseline, spacing: 12) {
+                    Text(displayDate(day, "d")).font(Print.dayNumber(58)).tracking(-1)
+                        .foregroundStyle(sunday ? Tone.red : Tone.ink)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayDate(day, "EEEE")).font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(sunday ? Tone.red : Tone.ink)
+                        Text(summary).font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    }.padding(.bottom, 8)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Nächstes Blatt: \(displayDate(day, "EEEE, d. MMMM")), \(summary)")
+        .accessibilityAddTraits(.isButton)
+        .help("Diesen Tag im Kalender öffnen")
     }
 
     private var weekStrip: some View {
-        let start = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
-        return HStack(spacing: 3) {
+        let start = calendar.dateInterval(of: .weekOfYear, for: sheetDay)?.start ?? sheetDay
+        return HStack(spacing: 4) {
             ForEach(0..<7, id: \.self) { offset in
                 let date = calendar.date(byAdding: .day, value: offset, to: start) ?? today
-                let active = isDate(date, today)
+                let active = isDate(date, sheetDay)
+                let sunday = calendar.component(.weekday, from: date) == 1
                 let hasItems = open.contains { isDate($0.due, date) }
                 Button { pickDay(date) } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 3) {
                         Text(displayDate(date, "EE").replacingOccurrences(of: ".", with: ""))
-                            .font(.system(size: 10, weight: .medium)).foregroundStyle(active ? .white : Tone.muted)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(active ? Tone.canvas : sunday ? Tone.red : Tone.muted)
                         Text(displayDate(date, "d"))
-                            .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(active ? .white : Tone.ink)
-                        Circle().fill(hasItems ? active ? Color.white : Tone.blue : .clear).frame(width: 3, height: 3)
+                            .font(Print.dayNumber(22)).monospacedDigit()
+                            .foregroundStyle(active ? Tone.canvas : sunday ? Tone.red : Tone.ink)
+                        Rectangle().fill(hasItems ? (active ? Tone.canvas : Tone.ink) : .clear).frame(width: 10, height: 2)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 55)
-                    .background(active ? Tone.action : .clear, in: RoundedRectangle(cornerRadius: 7))
+                    .frame(height: 58)
+                    .background(active ? Tone.ink : Tone.canvas, in: RoundedRectangle(cornerRadius: 3))
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(RowStyle())
+                .buttonStyle(.plain)
                 .accessibilityLabel(displayDate(date, "EEEE, d. MMMM"))
                 .accessibilityValue(hasItems ? "Einträge vorhanden" : "Keine Einträge")
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(Tone.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Tone.line).allowsHitTesting(false) }
     }
 
     private func appointmentRow(_ occurrence: CalendarOccurrence) -> some View {
@@ -1078,22 +1257,23 @@ extension PlannerView {
         return Button {
             openCalendarOccurrence(occurrence)
         } label: {
-            HStack(alignment: .top, spacing: 9) {
-                Text(entry.timed ? displayDate(occurrence.start, "HH:mm", timeZone: cal.timeZone) : "Ganzt.")
-                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Tone.muted)
-                    .frame(width: 37, alignment: .trailing).padding(.top, 1)
-                VStack(spacing: 0) {
-                    Circle().fill(ink).frame(width: 7, height: 7)
-                    Rectangle().fill(Tone.line).frame(width: 1, height: 38)
-                }.padding(.top, 3).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(entry.timed ? displayDate(occurrence.start, "HH:mm", timeZone: cal.timeZone) : "ganzt.")
+                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .frame(width: 46, alignment: .leading)
+                RoundedRectangle(cornerRadius: 1.5).fill(ink).frame(width: 8, height: 8)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
                     Text([entry.timed ? "bis \(displayDate(occurrence.end, "HH:mm", timeZone: cal.timeZone))" : "Ganztägig", project?.name ?? layer?.name]
                         .compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 10)).foregroundStyle(Tone.muted).lineLimit(1)
+                        .font(.system(size: 11)).foregroundStyle(Tone.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-            }.padding(.horizontal, 3).padding(.top, 2).multilineTextAlignment(.leading)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 10)
+            .multilineTextAlignment(.leading)
         }.buttonStyle(RowStyle())
         .environment(\.timeZone, cal.timeZone)
     }
