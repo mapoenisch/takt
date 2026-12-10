@@ -15,6 +15,15 @@ struct ProposalChecks {
         let movedStart = ParsedSlot(date: "2026-12-11", time: "10:00")!.date
         precondition(meeting.due == movedStart)
         precondition(meeting.event?.end == movedStart.addingTimeInterval(3600))
+        // Ganztägig über die Zeitumstellung: zwei Kalendertage bleiben zwei Kalendertage.
+        let tripStart = ParsedSlot(date: "2026-03-28", time: nil)!.date
+        var trip = Entry(title: "Reise", kind: .appointment, due: tripStart, timed: false,
+                         event: CalendarEventData(end: ParsedSlot(date: "2026-03-30", time: nil)!.date))
+        let moveTrip = ReviewIssue(kind: .notice, prompt: "Termin verschieben?", options: [
+            ReviewOption(title: "Verschieben", action: .useSlot, date: "2026-04-01", time: nil)])
+        ReviewSelection.choice(0).apply(to: &trip, question: moveTrip, followUps: &noFollowUps)
+        precondition(trip.due == ParsedSlot(date: "2026-04-01", time: nil)!.date)
+        precondition(trip.event?.end == ParsedSlot(date: "2026-04-03", time: nil)!.date)
 
         guard let directory = ProcessInfo.processInfo.environment["TAKT_TEST_DIRECTORY"] else {
             fatalError("Für den Test ist ein isoliertes Planverzeichnis erforderlich.")
