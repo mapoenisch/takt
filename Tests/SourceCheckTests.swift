@@ -61,6 +61,22 @@ struct SourceCheckTests {
         precondition(changed?.entry.detail?.pending.first?.options.first?.action == .useSlot)
         precondition(changed?.entry.detail?.pending.first?.options.first?.time == "15:00")
 
+        // Eine beantwortete Verschiebung darf spätere Verschiebungen nicht unterdrücken,
+        // dieselbe Verschiebung aber auch nicht erneut abfragen.
+        let firstQuestion = changed!.entry.detail!.pending.first!
+        var answered = saved
+        answered.detail?.answers = [ReviewAnswer(issue: firstQuestion.id, prompt: firstQuestion.prompt,
+                                                 text: "Bestehenden Eintrag beibehalten")]
+        precondition(Analyzer.proposal(for: finding, from: [source], projects: [], entries: [answered]) == nil)
+        finding.time = "14:00"
+        finding.evidence = "Am 11. Dezember 2026 bis 14:00 Uhr"
+        source.text = finding.evidence
+        let rescheduled = Analyzer.proposal(for: finding, from: [source], projects: [], entries: [answered])
+        let laterQuestion = rescheduled?.entry.detail?.pending.first
+        precondition(laterQuestion?.options.first?.action == .useSlot)
+        precondition(laterQuestion?.options.first?.time == "14:00")
+        precondition(laterQuestion?.prompt != firstQuestion.prompt)
+
         let now = Date.now
         let day = displayDate(now, "yyyy-MM-dd")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
