@@ -201,6 +201,11 @@ enum ReviewSelection {
             case .record, .leaveOpen: break
             case .useSlot:
                 if let date = option.date, let slot = ParsedSlot(date: date, time: option.time) {
+                    // Ein ausdrückliches Terminende wandert mit, damit die Dauer erhalten bleibt.
+                    if let oldStart = entry.due, let end = entry.event?.end, end > oldStart {
+                        entry.event?.end = slot.timed == entry.timed
+                            ? slot.date.addingTimeInterval(end.timeIntervalSince(oldStart)) : nil
+                    }
                     entry.due = slot.date
                     entry.timed = slot.timed
                 }

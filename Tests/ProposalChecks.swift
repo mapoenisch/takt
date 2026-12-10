@@ -4,6 +4,18 @@ import Foundation
 struct ProposalChecks {
     @MainActor
     static func main() throws {
+        // Eine übernommene Terminverschiebung behält die Dauer des Termins.
+        let meetingStart = ParsedSlot(date: "2026-12-12", time: "10:00")!.date
+        var meeting = Entry(title: "Abstimmung", kind: .appointment, due: meetingStart, timed: true,
+                            event: CalendarEventData(end: meetingStart.addingTimeInterval(3600)))
+        let move = ReviewIssue(kind: .notice, prompt: "Terminzeitpunkt verschieben?", options: [
+            ReviewOption(title: "Verschieben", action: .useSlot, date: "2026-12-11", time: "10:00")])
+        var noFollowUps: [Entry] = []
+        ReviewSelection.choice(0).apply(to: &meeting, question: move, followUps: &noFollowUps)
+        let movedStart = ParsedSlot(date: "2026-12-11", time: "10:00")!.date
+        precondition(meeting.due == movedStart)
+        precondition(meeting.event?.end == movedStart.addingTimeInterval(3600))
+
         guard let directory = ProcessInfo.processInfo.environment["TAKT_TEST_DIRECTORY"] else {
             fatalError("Für den Test ist ein isoliertes Planverzeichnis erforderlich.")
         }
