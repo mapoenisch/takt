@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Takt · Fallblattanzeiger (Skizze)</title>
+<style>
+:root{--klappe:#141414;--schrift:#F2F2F0;--bern:#F2A900;--rot:#B3372F;--stahl:#3A3D42;--rahmen:#26282C}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:var(--rahmen);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--schrift);display:grid;grid-template-columns:200px 1fr 360px;overflow:hidden}
+.cond{font-family:"Helvetica Neue",sans-serif;font-stretch:condensed;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
+nav{padding:26px 14px;border-right:1px solid #33363B;position:relative}
+nav .marke{font-size:24px;margin-bottom:24px}
+nav a{display:block;padding:7px 10px;color:#B9BCC2;text-decoration:none;font-size:14px;border-radius:3px}
+nav a.an{background:var(--klappe);color:var(--schrift);font-weight:600;box-shadow:inset 3px 0 0 var(--bern)}
+nav .hinweis{position:absolute;bottom:14px;left:14px;font-size:11px;color:#6E7178}
+main{padding:26px 28px}
+.tafel{background:var(--stahl);padding:14px;border-radius:4px;height:100%}
+.tkopf{display:flex;align-items:baseline;gap:18px;padding:4px 6px 14px}
+.tkopf h1{font-size:46px;line-height:1}
+.tkopf span{font-size:22px;color:#C9CBD0}
+.tkopf .uhr{margin-left:auto;font-size:40px;font-variant-numeric:tabular-nums;color:var(--bern)}
+.sp{display:grid;grid-template-columns:110px 1fr 190px 150px 170px;gap:6px;padding:0 6px 6px;font-size:11px;color:#A6A9AF}
+.reihe{display:grid;grid-template-columns:110px 1fr 190px 150px 170px;gap:6px;margin-bottom:6px;position:relative}
+.reihe > div{background:var(--klappe);height:58px;display:flex;align-items:center;padding:0 12px;font-size:24px;position:relative;overflow:hidden}
+.reihe > div:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000;box-shadow:0 1px 0 #2a2a2a}
+.reihe .zeit{font-variant-numeric:tabular-nums}
+.reihe .kl{font-size:17px}
+.reihe.knapp{box-shadow:-6px 0 0 var(--bern)}
+.reihe.knapp .hin{color:var(--bern)}
+.reihe.ue .hin,.reihe.ue .was{color:#E06A5F}
+.reihe.ue{box-shadow:-6px 0 0 var(--rot)}
+.reihe.weg > div{opacity:.45}
+aside{padding:26px 28px 0 0}
+.ank{background:var(--stahl);border-radius:4px;padding:14px}
+.ank h2{font-size:30px;margin:0 4px 10px}
+.ein{background:var(--klappe);padding:12px 14px;margin-bottom:6px}
+.ein small{display:block;font-size:11px;color:#A6A9AF;margin-bottom:3px}
+.ein b{font-size:15px;font-weight:600;line-height:1.3;display:block}
+.ein.vorn{outline:2px solid var(--bern)}
+.knopf{display:inline-block;margin-top:10px;background:var(--bern);color:#141414;font-weight:700;padding:7px 14px;border-radius:3px;margin-right:6px}
+.knopf.leer{background:none;color:var(--schrift);border:1px solid #5A5D63}
+</style></head><body>
+<nav>
+ <div class="marke cond">Takt</div>
+ <a class="an" href="#">Heute</a><a href="#">Eingang</a><a href="#">Demnächst</a><a href="#">Woche</a><a href="#">Ankunft · 7</a><a href="#">Dateien</a><a href="#">Erledigt</a>
+ <div class="hinweis">Beispieldaten · Skizze</div>
+</nav>
+<main><div class="tafel">
+ <div class="tkopf"><h1 class="cond">Abfahrt</h1><span class="cond">Do 10.12.</span><span class="uhr cond">09:12</span></div>
+ <div class="sp"><span>Zeit</span><span>Vorgang</span><span>Projekt</span><span>Quelle</span><span>Hinweis</span></div>
+ <div class="reihe weg"><div class="zeit cond">08:30</div><div class="was cond">Morgendurchsicht</div><div class="kl cond">Routine</div><div class="kl cond">Takt</div><div class="hin kl cond">Erledigt</div></div>
+ <div class="reihe knapp"><div class="zeit cond">09:30</div><div class="was cond">Live-Session Modul 4</div><div class="kl cond">Weiterbildung</div><div class="kl cond">Kalender</div><div class="hin kl cond">In 18 min</div></div>
+ <div class="reihe ue"><div class="zeit cond">13:00</div><div class="was cond">Task Sheet 4.2 abgeben</div><div class="kl cond">Weiterbildung</div><div class="kl cond">Mail</div><div class="hin kl cond">Fällig heute</div></div>
+ <div class="reihe"><div class="zeit cond">14:00</div><div class="was cond">CRM-Übung HubSpot</div><div class="kl cond">Weiterbildung</div><div class="kl cond">Notiz</div><div class="hin kl cond"></div></div>
+ <div class="reihe"><div class="zeit cond">16:30</div><div class="was cond">Unterlagen sortieren</div><div class="kl cond">Bewerbungen</div><div class="kl cond">Ordner</div><div class="hin kl cond"></div></div>
+ <div class="reihe"><div class="zeit cond">18:00</div><div class="was cond">Wochenrückblick</div><div class="kl cond">Routine</div><div class="kl cond">Codex</div><div class="hin kl cond"></div></div>
+</div></main>
+<aside><div class="ank">
+ <h2 class="cond">Ankunft</h2>
+ <div class="ein vorn"><small>Apple Mail · 09.12. 14:02</small><b>Rückmeldung zum Gesprächstermin bis Freitag senden</b><span class="knopf">Einplanen</span><span class="knopf leer">Quelle</span></div>
+ <div class="ein"><small>Notizen · 09.12. 18:40</small><b>Lernkarten Modul 3 wiederholen</b></div>
+ <div class="ein"><small>Apple Mail · 08.12. 11:15</small><b>Rechnung Fitnessstudio prüfen</b></div>
+</div></aside>
+</body></html>
