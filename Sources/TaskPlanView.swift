@@ -46,7 +46,7 @@ struct TaskPlanView: View {
             var visible = layer
             visible.visible = true
             return visible
-        }, preferences: preferences).filter { $0.start < period.end && $0.end > period.start }
+        }, preferences: preferences).filter { !$0.isDeadline && $0.start < period.end && $0.end > period.start }
         VStack(alignment: .leading, spacing: 14) {
             Text("Arbeitszeit einplanen").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text(task.title).font(.headline)

@@ -363,7 +363,7 @@ struct CalendarWorkspaceView: View {
 
     private func agendaRow(_ occurrence: CalendarOccurrence, day: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Text(occurrence.isTimed ? calendarTimeRange(occurrence, day: day, calendar: calendar) : "Ganztägig")
+            Text(occurrence.isTimed ? calendarTimeRange(occurrence, day: day, calendar: calendar) : occurrence.isDeadline ? "Frist" : "Ganztägig")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(Tone.muted)
                 .frame(width: 104, alignment: .leading)
@@ -540,6 +540,9 @@ private func calendarAlternateDate(_ date: Date, preferences: CalendarPreference
 }
 
 private func calendarTimeRange(_ occurrence: CalendarOccurrence, day: Date, calendar: Calendar) -> String {
+    if occurrence.isDeadline {
+        return "Frist \(calendarDate(occurrence.start, "HH:mm", calendar: calendar))"
+    }
     let start = occurrence.start < day ? "00:00" : calendarDate(occurrence.start, "HH:mm", calendar: calendar)
     let next = CalendarDateRange.nextDay(day, calendar: calendar)
     let end = occurrence.end >= next ? "24:00" : calendarDate(occurrence.end, "HH:mm", calendar: calendar)
@@ -587,12 +590,14 @@ private struct CalendarMiniMonth: View {
         return Button { select(date) } label: {
             Text(calendarDate(date, "d", calendar: calendar))
                 .font(.system(size: 10, weight: selected || today ? .semibold : .regular).monospacedDigit())
-                .foregroundStyle(selected ? .white : today ? Tone.blue : inMonth ? Tone.ink : Tone.muted)
+                .foregroundStyle(selected ? Tone.canvas : !inMonth ? Tone.muted
+                                 : calendar.component(.weekday, from: date) == 1 ? Tone.red
+                                 : today ? Tone.blue : Tone.ink)
                 .frame(maxWidth: .infinity, minHeight: 22)
-                .background(selected ? Tone.action : today ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: 4))
+                .background(selected ? Tone.ink : today ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: 3))
                 .overlay(alignment: .bottom) {
                     if markedDates.contains(date) {
-                        Circle().fill(selected ? .white : Tone.blue).frame(width: 3, height: 3).padding(.bottom, 1)
+                        Rectangle().fill(selected ? Tone.canvas : Tone.ink).frame(width: 6, height: 1.5).padding(.bottom, 1)
                     }
                 }
         }
@@ -693,17 +698,18 @@ private struct CalendarTimeGrid: View {
             ForEach(dates, id: \.self) { date in
                 let selected = calendar.isDate(date, inSameDayAs: selection)
                 let today = calendar.isDateInToday(date)
+                let sunday = calendar.component(.weekday, from: date) == 1
                 Button { select(date) } label: {
-                    HStack(spacing: 6) {
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Text(calendarDate(date, "d", calendar: calendar))
-                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(today ? .white : selected ? Tone.blue : Tone.ink)
-                            .frame(width: 28, height: 28)
-                            .background(today ? Tone.action : selected ? Tone.wash : .clear, in: Circle())
+                            .font(Print.dayNumber(30).monospacedDigit())
+                            .foregroundStyle(today ? Tone.canvas : sunday ? Tone.red : selected ? Tone.blue : Tone.ink)
+                            .frame(minWidth: 34, minHeight: 40)
+                            .background(today ? Tone.ink : .clear, in: RoundedRectangle(cornerRadius: 3))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(calendarDate(date, dates.count == 1 ? "EEEE" : "EE", calendar: calendar))
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(today ? Tone.blue : Tone.muted)
+                                .foregroundStyle(sunday ? Tone.red : today ? Tone.ink : Tone.muted)
                             if let alternate = calendarAlternateDate(date, preferences: preferences, compact: true) {
                                 Text(alternate).font(.system(size: 9)).foregroundStyle(Tone.muted)
                             }
@@ -963,10 +969,12 @@ private struct CalendarMonthGrid: View {
             HStack(spacing: 3) {
                 Button { select(date) } label: {
                     Text(calendarDate(date, "d", calendar: calendar))
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(today ? .white : selected ? Tone.blue : thisMonth ? Tone.ink : Tone.muted)
-                        .frame(width: 24, height: 24)
-                        .background(today ? Tone.action : selected ? Tone.wash : .clear, in: Circle())
+                        .font(Print.dayNumber(18).monospacedDigit())
+                        .foregroundStyle(today ? Tone.canvas : !thisMonth ? Tone.muted
+                                         : calendar.component(.weekday, from: date) == 1 ? Tone.red
+                                         : selected ? Tone.blue : Tone.ink)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .background(today ? Tone.ink : selected ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: 3))
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityLabel(calendarDate(date, "EEEE, d. MMMM yyyy", calendar: calendar))
@@ -1045,10 +1053,12 @@ private struct CalendarEventChip: View {
         }
         .buttonStyle(RowStyle())
         .opacity(entry.event?.status == .declined ? 0.62 : 1)
-        .accessibilityLabel([time, entry.title, entry.event?.status == .tentative ? "Vorläufig" : nil,
+        .accessibilityLabel([occurrence.isWorkBlock ? "Arbeitszeit" : nil,
+                             time ?? (occurrence.isDeadline ? "Frist" : nil), entry.title, entry.event?.status == .tentative ? "Vorläufig" : nil,
                              entry.event?.status == .declined ? "Abgelehnt" : nil,
                              entry.completed == nil ? nil : "Erledigt"].compactMap { $0 }.joined(separator: ", "))
-        .help([time, entry.title, entry.eventPlace].compactMap { $0 }.joined(separator: " · "))
+        .help([occurrence.isWorkBlock ? "Arbeitszeit" : nil,
+               time ?? (occurrence.isDeadline ? "Frist" : nil), entry.title, entry.eventPlace].compactMap { $0 }.joined(separator: " · "))
     }
 
     @ViewBuilder private var chipLabel: some View {
@@ -1065,11 +1075,18 @@ private struct CalendarEventChip: View {
             HStack(spacing: 0) {
                 Rectangle().fill(accent.opacity(entry.event?.status == .tentative ? 0.55 : 1)).frame(width: 3)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        if entry.kind == .task { taskIcon }
-                        title
+                    if occurrence.isDeadline, let time {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(time).font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                            title
+                        }
+                    } else {
+                        HStack(spacing: 4) {
+                            if entry.kind == .task { taskIcon }
+                            title
+                        }
                     }
-                    if height >= 36, let time {
+                    if !occurrence.isDeadline, height >= 36, let time {
                         Text(time).font(.system(size: 9, weight: .medium).monospacedDigit())
                             .foregroundStyle(Tone.muted).lineLimit(1)
                     }
@@ -1103,7 +1120,7 @@ private struct CalendarEventChip: View {
     }
 
     private var taskIcon: some View {
-        Image(systemName: entry.completed == nil ? "circle" : "checkmark.circle")
+        Image(systemName: entry.completed != nil ? "checkmark.circle" : occurrence.isDeadline ? "flag" : "clock")
             .font(.system(size: 9, weight: .medium))
             .foregroundStyle(accent)
             .accessibilityHidden(true)
@@ -1133,7 +1150,7 @@ private struct CalendarOverflow: View {
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(hidden) { occurrence in
-                            let time = occurrence.isTimed ? calendarTimeRange(occurrence, day: date, calendar: calendar) : "Ganztägig"
+                            let time = occurrence.isTimed ? calendarTimeRange(occurrence, day: date, calendar: calendar) : occurrence.isDeadline ? "Frist" : "Ganztägig"
                             Button {
                                 presented = false
                                 appearance.open(occurrence)

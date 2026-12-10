@@ -463,9 +463,7 @@ struct SourcesView: View {
                         .font(.system(size: 12)).foregroundStyle(store.dailyCheck.state == .failed ? Tone.rust : Tone.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !store.isDemo {
-                    Button("Beispielansicht öffnen") { store.showDemo() }.buttonStyle(ActionStyle(compact: true)).padding(.top, 5)
-                }
+                Button("Beispielansicht öffnen") { store.showDemo() }.buttonStyle(ActionStyle(compact: true)).padding(.top, 5)
             }
         }
         .frame(maxWidth: 675, alignment: .leading)

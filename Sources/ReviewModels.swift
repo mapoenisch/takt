@@ -201,6 +201,21 @@ enum ReviewSelection {
             case .record, .leaveOpen: break
             case .useSlot:
                 if let date = option.date, let slot = ParsedSlot(date: date, time: option.time) {
+                    // Ein ausdrückliches Terminende wandert mit, damit die Dauer erhalten bleibt:
+                    // mit Uhrzeit als Zeitspanne, ganztägig als Zahl der Kalendertage
+                    // (sonst verschiebt eine Zeitumstellung das Ende).
+                    if let oldStart = entry.due, let end = entry.event?.end, end > oldStart {
+                        if slot.timed != entry.timed {
+                            entry.event?.end = nil
+                        } else if slot.timed {
+                            entry.event?.end = slot.date.addingTimeInterval(end.timeIntervalSince(oldStart))
+                        } else {
+                            let cal = plannerCalendar
+                            let days = cal.dateComponents([.day], from: cal.startOfDay(for: oldStart),
+                                                          to: cal.startOfDay(for: end)).day ?? 1
+                            entry.event?.end = cal.date(byAdding: .day, value: days, to: cal.startOfDay(for: slot.date))
+                        }
+                    }
                     entry.due = slot.date
                     entry.timed = slot.timed
                 }
@@ -221,6 +236,11 @@ enum ReviewSelection {
 struct ParsedSlot {
     var date: Date
     var timed: Bool
+
+    func matches(_ entry: Entry) -> Bool {
+        guard let due = entry.due, timed == entry.timed else { return false }
+        return plannerCalendar.isDate(date, equalTo: due, toGranularity: timed ? .minute : .day)
+    }
 
     init?(date day: String, time: String?) {
         guard let day = parseDay(day) else { return nil }

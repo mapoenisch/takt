@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Takt · Durchschlag (Skizze)</title>
+<style>
+:root{--weiss:#FBFBF7;--carbon:#2F3A8F;--gelb:#F4E7A1;--rosa:#F3D3DA;--gruen:#CFE3D1;--stempel:#6B3FA0;--feld:#C9CCDA;--tinte:#1D2140}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:#E9EAEF;font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--tinte);display:grid;grid-template-columns:210px 1fr 400px;gap:0;overflow:hidden}
+nav{background:var(--weiss);border-right:1px solid var(--feld);padding:24px 14px;position:relative}
+nav .marke{font-size:20px;font-weight:700;color:var(--carbon);margin-bottom:22px}
+nav a{display:flex;gap:10px;padding:7px 8px;color:var(--tinte);text-decoration:none;font-size:14px;border-bottom:1px solid #ECEDF2}
+nav a b{font-size:10px;color:var(--carbon);width:18px;font-variant-numeric:tabular-nums}
+nav a.an{background:#E4E7F5;font-weight:600}
+nav .hinweis{position:absolute;bottom:14px;left:14px;font-size:11px;color:#8A8EA6}
+main{padding:28px 30px}
+.bogen{background:var(--weiss);border:1px solid var(--feld);height:100%;position:relative}
+.bogen:before{content:"";position:absolute;left:0;top:0;bottom:0;width:26px;border-right:1px dashed var(--feld);background:radial-gradient(circle,#E9EAEF 4px,transparent 5px) 0 10px/26px 36px repeat-y}
+.kopf{display:grid;grid-template-columns:2fr 1fr 1fr 1.2fr;margin-left:26px;border-bottom:2px solid var(--carbon)}
+.f{border-right:1px solid var(--feld);padding:8px 14px}
+.f:last-child{border-right:0}
+.f small{display:block;font-size:10px;color:var(--carbon);letter-spacing:.02em}
+.f b{font-size:22px;font-variant-numeric:tabular-nums}
+.f.titel b{font-size:30px}
+.zeilen{margin-left:26px}
+.z{display:grid;grid-template-columns:44px 70px 1fr 170px 120px;border-bottom:1px solid var(--feld);min-height:58px;align-items:center}
+.z > *{padding:0 12px}
+.z .nr{color:var(--carbon);font-size:11px;font-weight:600;border-right:1px solid var(--feld);height:100%;display:flex;align-items:center}
+.z .zeit{font-variant-numeric:tabular-nums;font-weight:600}
+.z .was{font-size:15px;font-weight:600}
+.z .was em{display:block;font-style:normal;font-weight:400;font-size:12px;color:#5A5F7D}
+.z .pr{font-size:12px;color:#5A5F7D}
+.z .st{font-size:11px;font-weight:700;border:2px solid currentColor;padding:2px 6px;justify-self:start;transform:rotate(-3deg);text-transform:uppercase;letter-spacing:.04em}
+.z.kopfz{min-height:30px;font-size:10px;color:var(--carbon);background:#F1F2F7}
+.z.faellig{background:var(--rosa)}
+.st.ok{color:#2F6B3A}.st.ue{color:#A3263A}
+aside{padding:28px 30px 0 0;position:relative}
+aside h2{font-size:13px;color:var(--carbon);margin-bottom:10px;display:flex;justify-content:space-between}
+.beleg{position:absolute;left:0;right:30px;background:var(--gelb);border:1px solid #D9C979;padding:16px 18px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.beleg .bk{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #CDBB66;padding-bottom:8px;margin-bottom:10px;font-size:11px}
+.beleg .bk small{display:block;color:#7A6A1E;font-size:10px}
+.beleg .t{font-size:17px;font-weight:600;line-height:1.3;margin-bottom:8px}
+.beleg .zitat{font-size:12px;color:#5C5020;border-left:3px solid #CDBB66;padding-left:10px;margin-bottom:14px}
+.knopf{display:inline-block;background:var(--carbon);color:#fff;padding:7px 14px;font-weight:600;border-radius:3px;margin-right:6px}
+.knopf.leer{background:none;color:var(--tinte);border:1px solid #B9A956}
+.stempel{position:absolute;right:16px;top:58px;color:var(--stempel);border:3px solid var(--stempel);padding:4px 10px;font-weight:800;font-size:15px;letter-spacing:.06em;transform:rotate(-8deg);opacity:.85}
+</style></head><body>
+<nav>
+ <div class="marke">Takt</div>
+ <a class="an" href="#"><b>01</b>Heute</a><a href="#"><b>02</b>Eingang</a><a href="#"><b>03</b>Demnächst</a><a href="#"><b>04</b>Kalender</a><a href="#"><b>05</b>Belege · 7</a><a href="#"><b>06</b>Dateien</a><a href="#"><b>07</b>Erledigt</a>
+ <div class="hinweis">Beispieldaten · Skizze</div>
+</nav>
+<main><div class="bogen">
+ <div class="kopf">
+  <div class="f titel"><small>Feld 1 · Tagesplan</small><b>Heute</b></div>
+  <div class="f"><small>Feld 2 · Datum</small><b>10.12.2026</b></div>
+  <div class="f"><small>Feld 3 · KW</small><b>50</b></div>
+  <div class="f"><small>Feld 4 · Verplant</small><b>6 h 15</b></div>
+ </div>
+ <div class="zeilen">
+  <div class="z kopfz"><span class="nr">Nr.</span><span>Zeit</span><span>Vorgang</span><span>Projekt</span><span>Status</span></div>
+  <div class="z"><span class="nr">4.1</span><span class="zeit">08:30</span><span class="was">Morgendurchsicht<em>Vorschläge und Termine prüfen</em></span><span class="pr">Routine</span><span class="st ok">Erledigt</span></div>
+  <div class="z"><span class="nr">4.2</span><span class="zeit">09:30</span><span class="was">Live-Session Modul 4<em>bis 11:30 · Online</em></span><span class="pr">Weiterbildung</span><span></span></div>
+  <div class="z faellig"><span class="nr">4.3</span><span class="zeit">13:00</span><span class="was">Task Sheet 4.2 abgeben<em>Beleg aus Apple Mail · 08.12.</em></span><span class="pr">Weiterbildung</span><span class="st ue">Fällig</span></div>
+  <div class="z"><span class="nr">4.4</span><span class="zeit">14:00</span><span class="was">CRM-Übung HubSpot<em>bis 15:30</em></span><span class="pr">Weiterbildung</span><span></span></div>
+  <div class="z"><span class="nr">4.5</span><span class="zeit">—</span><span class="was">Unterlagen für Gespräch sortieren<em>ohne feste Zeit</em></span><span class="pr">Bewerbungen</span><span></span></div>
+ </div>
+</div></main>
+<aside>
+ <h2><span>Belege zur Prüfung</span><span>1 von 7</span></h2>
+ <div class="beleg" style="top:76px;transform:rotate(1.2deg);background:#F7D9DF;border-color:#E3B3BE;height:250px"></div>
+ <div class="beleg" style="top:68px;transform:rotate(-.8deg);height:250px"></div>
+ <div class="beleg" style="top:60px">
+  <div class="bk"><div><small>Quelle</small>Apple Mail</div><div><small>Eingang</small>09.12. · 14:02</div></div>
+  <div class="t">Rückmeldung zum Gesprächstermin bis Freitag senden</div>
+  <div class="zitat">„… bitte geben Sie uns bis Freitag Bescheid, ob der Termin passt.“</div>
+  <span class="knopf">Übernehmen</span><span class="knopf leer">Original öffnen</span>
+  <div class="stempel">GEPRÜFT</div>
+ </div>
+</aside>
+</body></html>

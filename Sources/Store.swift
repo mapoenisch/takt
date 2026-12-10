@@ -401,6 +401,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func changeSettings(_ mutate: (inout Settings) -> Void) {
+        guard !isDemo else { return }
         updateReal {
             let hadSources = $0.hasSources
             let wasDaily = $0.settings.daily
@@ -415,6 +416,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func addFolder(kind: String) {
+        guard !isDemo else { return }
         let dialog = NSOpenPanel()
         dialog.canChooseDirectories = true
         dialog.canChooseFiles = false
@@ -544,7 +546,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func scan(scheduled: Bool = false) {
-        guard !scanning, !loadFailed, data.hasSources else { return }
+        guard !isDemo, !scanning, !loadFailed, data.hasSources else { return }
         let now = Date.now
         let today = displayDate(now, "yyyy-MM-dd")
         let dailyAttempt = immediateDailyStatus ?? data.dailyCheckRun

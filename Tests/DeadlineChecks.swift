@@ -38,6 +38,13 @@ struct DeadlineChecks {
         let block = CalendarEngine.occurrences(of: entry, in: interval, calendar: calendar).first
         precondition(block?.start == work && block?.end == date("2026-03-28 15:45"))
         precondition(block?.isTimed == true && block?.isWorkBlock == true && block?.entry.due == due)
+        let deadline = CalendarEngine.occurrences(of: entry, in: interval, calendar: calendar).last
+        precondition(deadline?.id != block?.id && deadline?.entry.id == entry.id)
+        precondition(deadline?.start == due && deadline?.end == due && deadline?.isWorkBlock == false)
+        let secondDay = calendar.dateInterval(of: .day, for: due)!
+        precondition(CalendarEngine.occurrences(of: entry, in: secondDay, calendar: calendar).count == 1)
+        dayOnly.workBlock = entry.workBlock
+        precondition(CalendarEngine.occurrences(of: dayOnly, in: interval, calendar: calendar).last?.isTimed == false)
         let legacyOccurrence = CalendarEngine.occurrences(of: legacy, in: interval, calendar: calendar).first
         precondition(legacyOccurrence?.start == due && legacyOccurrence?.end == due && legacyOccurrence?.isWorkBlock == false)
         var workOnly = entry
@@ -46,6 +53,11 @@ struct DeadlineChecks {
         let calendarItems = CalendarEngine.occurrences(in: interval, entries: [workOnly], layers: CalendarLayer.defaults,
                                                        preferences: CalendarPreferences())
         precondition(calendarItems.contains { $0.entry.id == workOnly.id && $0.isWorkBlock })
+        for offset in 0..<7 {
+            let demo = Demo.workspace(now: calendar.date(byAdding: .day, value: offset, to: now)!)
+            let sample = demo.suggestions[0].entry
+            precondition(sample.origin?.evidence.contains(displayDate(sample.due!, "EEEE")) == true)
+        }
 
         var completed = entry
         completed.id = UUID()

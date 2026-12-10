@@ -62,7 +62,7 @@ struct ProposalQueue: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 9))
+                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 3))
             }
         }
     }
@@ -139,16 +139,17 @@ struct ProposalReviewList: View {
         let entry = proposal.entry
         let pending = entry.detail?.pending.count ?? 0
         let available = proposal.isAvailable(at: now)
-        return VStack(alignment: .leading, spacing: 9) {
-            Label(proposal.targetEntryID == nil ? entry.kind.title : "Aktualisierung",
-                  systemImage: proposal.targetEntryID == nil ? entry.kind.symbol : "arrow.clockwise")
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Tone.blue)
+        return PaperSheet { VStack(alignment: .leading, spacing: 9) {
             Text(entry.title)
                 .font(.system(size: 16, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Label(entryDate(entry), systemImage: "calendar").font(.system(size: 11))
-                .foregroundStyle(Tone.muted)
+            HStack(spacing: 12) {
+                Label(proposal.targetEntryID == nil ? entry.kind.title : "Aktualisierung",
+                      systemImage: proposal.targetEntryID == nil ? entry.kind.symbol : "arrow.clockwise")
+                Label(entryDate(entry), systemImage: "calendar")
+            }
+            .font(.system(size: 11)).foregroundStyle(Tone.muted)
             if let focus = entry.detail?.focus {
                 Label(focus, systemImage: "scope").font(.system(size: 11)).foregroundStyle(Tone.muted)
             }
@@ -170,11 +171,15 @@ struct ProposalReviewList: View {
                 VStack(alignment: .leading, spacing: 7) { actions(for: proposal, available: available, proxy: proxy) }
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.raised, in: RoundedRectangle(cornerRadius: 9))
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 10)
         .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(focusedProposal == proposal.id ? Tone.blue : Tone.line)
+            RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(Tone.ink, lineWidth: 2)
+                .padding(.bottom, 10)
+                .opacity(focusedProposal == proposal.id ? 1 : 0)
                 .allowsHitTesting(false)
         }
         .accessibilityElement(children: .contain)
@@ -211,8 +216,8 @@ struct ProposalReviewList: View {
                 }
             }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 6))
+        .padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Rectangle().fill(Tone.line).frame(height: 1) }
     }
 
     @ViewBuilder private func actions(for proposal: Suggestion, available: Bool, proxy: ScrollViewProxy) -> some View {

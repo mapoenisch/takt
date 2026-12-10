@@ -211,8 +211,10 @@ enum Demo {
             let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: now))!
             return cal.date(byAdding: .hour, value: hour ?? 0, to: day)!
         }
+        let checklistDeadline = date(3, nil)
+        let deadlineWeekday = displayDate(checklistDeadline, "EEEE")
         let mail = Origin(label: "Apple Mail", title: "Unterlagen für den Demo-Termin",
-                          evidence: "Kannst du die aktuelle Demo-Checkliste bis Donnerstag schicken?")
+                          evidence: "Kannst du die aktuelle Demo-Checkliste bis \(deadlineWeekday) schicken?")
         let obsidian = Origin(label: "Obsidian", title: "Wochenplanung.md",
                               evidence: "- [ ] Lernfragen zu Opportunity Management sammeln")
         let review = ReviewIssue(kind: .question, prompt: "Ist mit „aktuelle Demo-Checkliste“ die Fassung aus dem Projektordner gemeint?",
@@ -236,7 +238,7 @@ enum Demo {
             ],
             projects: [sales, learning, privateProject],
             suggestions: [
-                Suggestion(id: "example-mail", entry: Entry(title: "Demo-Checkliste verschicken", due: date(3, nil),
+                Suggestion(id: "example-mail", entry: Entry(title: "Demo-Checkliste verschicken", due: checklistDeadline,
                            project: sales.id, origin: mail, detail: EntryDetail(pending: [review])), reason: "In der Mail steht eine konkrete Bitte mit Frist."),
                 Suggestion(id: "example-note", entry: Entry(title: "Lernfragen sammeln", project: learning.id,
                            origin: obsidian), reason: "Die Wochenplanung enthält einen offenen Punkt.")
