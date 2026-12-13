@@ -39,6 +39,23 @@ final class PlannerStore: ObservableObject {
 
     var lastSourceScan: ScanStatus? { immediateScanStatus ?? data.lastScan }
 
+    /// Der letzte erfolgreiche Check von heute – Tagescheck oder manueller Scan.
+    /// Ein manueller Scan aktualisiert `lastScan`, aber nicht `dailyCheckRun`; ohne ihn
+    /// meldete der Quellenstatus nach einem erfolgreichen Scan „Heute noch nicht geprüft“.
+    var lastCheckToday: Date? {
+        let calendar = plannerCalendar
+        let now = Date.now
+        var dates: [Date] = []
+        if let run = immediateDailyStatus ?? data.dailyCheckRun, run.outcome == .completed,
+           calendar.isDate(run.status.date, inSameDayAs: now) {
+            dates.append(run.status.date)
+        }
+        if let scan = lastSourceScan, scan.errors.isEmpty, calendar.isDate(scan.date, inSameDayAs: now) {
+            dates.append(scan.date)
+        }
+        return dates.max()
+    }
+
     var dailyCheck: SourceCheck {
         let run = immediateDailyStatus ?? data.dailyCheckRun
         let state: SourceCheckState

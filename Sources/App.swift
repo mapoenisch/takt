@@ -831,7 +831,7 @@ struct PlannerView: View {
         let daily = store.dailyCheck
         let checks = store.sourceChecks.filter { $0.state != .paused || $0.id == SourceKind.portalMail.rawValue }
         let running = store.scanning
-        let ranToday = daily.lastRun.map { calendar.isDate($0, inSameDayAs: now) } ?? false
+        let checkedToday = store.lastCheckToday
         // Während eines Laufs gelten die alten Fehler nicht mehr als aktuell und werden ausgeblendet.
         var seen = Set<String>()
         let errors = running ? [] : (daily.errors + checks.flatMap(\.errors) + (store.lastSourceScan?.errors ?? []))
@@ -842,7 +842,7 @@ struct PlannerView: View {
             if daily.state == .failed { return .failed }
             if !errors.isEmpty { return .problems }
             if daily.state == .paused { return .paused(daily.detail ?? "Tagescheck pausiert") }
-            if let last = daily.lastRun, ranToday { return .checked(last) }
+            if let checkedToday { return .checked(checkedToday) }
             return .unchecked
         }()
         let offerRun: Bool = switch headline {
@@ -875,7 +875,8 @@ struct PlannerView: View {
             }
             .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: 3) {
-                if let last = daily.lastRun, !ranToday || running {
+                if let last = [daily.lastRun, store.lastSourceScan?.date].compactMap({ $0 }).max(),
+                   checkedToday == nil || running {
                     Text("\(running ? "Vorheriger Lauf" : "Letzter Lauf"): \(displayDate(last, "dd.MM. 'um' HH:mm"))")
                 }
                 if store.data.hasSources && !running {
