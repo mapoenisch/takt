@@ -93,7 +93,13 @@ const round = (s) => s.replace(/-?\d+\.\d{4,}/g, (n) => {
 });
 const clean = (s) => {
   if (/<script|\son\w+=|javascript:|<foreignObject|<image/i.test(s)) throw new Error('Unsicherer SVG-Inhalt');
-  return round(s.replace(/<\?xml[^>]*>/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim());
+  let sanitized = s;
+  let previous;
+  do {
+    previous = sanitized;
+    sanitized = sanitized.replace(/<\?xml[^>]*>/, '').replace(/<!--[\s\S]*?-->/g, '');
+  } while (sanitized !== previous);
+  return round(sanitized.replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim());
 };
 
 const gestures = [], svg = {};
