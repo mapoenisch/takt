@@ -17,6 +17,7 @@ if [[ -z "${TAKT_SDK:-}" && "$sdk" == /Library/Developer/CommandLineTools/* && -
     sdk="$compat"
 fi
 arch="$(/usr/bin/uname -m)"
-/usr/bin/swiftc -target "$arch-apple-macosx14.0" -sdk "$sdk" -O -module-cache-path "$root/.build/module-cache" -enable-bare-slash-regex -module-name Takt \
+optimization="${TAKT_OPTIMIZATION:--O}"
+/usr/bin/swiftc -target "$arch-apple-macosx14.0" -sdk "$sdk" "$optimization" -module-cache-path "$root/.build/module-cache" -enable-bare-slash-regex -module-name Takt \
     -o "$bundle/Contents/MacOS/Takt" "$root"/Sources/*.swift
 /usr/bin/codesign --force --sign - --options runtime --entitlements "$root/Resources/Entitlements.plist" "$bundle"

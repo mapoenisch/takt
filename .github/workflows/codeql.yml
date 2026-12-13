@@ -20,7 +20,7 @@ jobs:
   analyze:
     name: Swift analysieren
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       security-events: write
@@ -35,5 +35,8 @@ jobs:
           # Kein Xcode-Projekt und kein Swift-Paket: Takt baut über build.sh mit swiftc.
           build-mode: manual
       - name: Bauen
+        env:
+          # Die Extraktion von CodeQL macht den Build langsam; ohne Optimierung reicht er für die Analyse.
+          TAKT_OPTIMIZATION: -Onone
         run: ./build.sh
       - uses: github/codeql-action/analyze@v3
