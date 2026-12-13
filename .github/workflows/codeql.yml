@@ -1,0 +1,39 @@
+name: CodeQL (Swift)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+# Der Job liest den Code und schreibt nur das Prüfergebnis.
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-swift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Swift analysieren
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: swift
+          # Kein Xcode-Projekt und kein Swift-Paket: Takt baut über build.sh mit swiftc.
+          build-mode: manual
+      - name: Bauen
+        run: ./build.sh
+      - uses: github/codeql-action/analyze@v3
