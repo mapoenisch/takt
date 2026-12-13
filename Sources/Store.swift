@@ -168,6 +168,76 @@ final class PlannerStore: ObservableObject {
             workspace.taskLinks = links
             workspace.canvasPositions = positions
         }
+
+        /// Stellt diesen Zustand wieder her, ohne Änderungen zu verwerfen, die seit `base` dazukamen –
+        /// etwa Vorschläge aus einem Scan, der nach der bearbeiteten Aktion fertig wurde.
+        /// `base` ist der Stand direkt nach der Aktion, `current` der jetzige.
+        func restored(from base: PlanState, preserving current: PlanState) -> PlanState {
+            var result = current
+            result.entries = Self.merge(current.entries, base: base.entries, target: entries)
+            result.projects = Self.merge(current.projects, base: base.projects, target: projects)
+            result.suggestions = Self.merge(current.suggestions, base: base.suggestions, target: suggestions)
+            result.reviewed = Self.merge(current.reviewed, base: base.reviewed, target: reviewed)
+            result.goals = Self.merge(current.goals, base: base.goals, target: goals)
+            result.links = Self.merge(current.links, base: base.links, target: links)
+            result.positions = Self.merge(current.positions, base: base.positions, target: positions)
+            return result
+        }
+
+        /// Vereinigt drei Stände pro Element: Änderungen der Aktion werden umgekehrt,
+        /// Elemente, die erst danach dazukamen, bleiben erhalten.
+        private static func merge<Element: Identifiable & Equatable>(
+            _ current: [Element], base: [Element], target: [Element]
+        ) -> [Element] where Element.ID: Hashable {
+            let baseByID = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let targetByID = Dictionary(target.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var result = current.filter { !(baseByID[$0.id] != nil && targetByID[$0.id] == nil) }
+            result = result.map { element in
+                guard let after = baseByID[element.id], let before = targetByID[element.id],
+                      after != before, element == after else { return element }
+                return before
+            }
+            var present = Set(result.map(\.id))
+            for (index, element) in target.enumerated() where baseByID[element.id] == nil {
+                if present.insert(element.id).inserted {
+                    result.insert(element, at: min(index, result.count))
+                }
+            }
+            return result
+        }
+
+        private static func merge(_ current: Set<String>, base: Set<String>, target: Set<String>) -> Set<String> {
+            var result = current
+            result.subtract(base.subtracting(target))
+            result.formUnion(target.subtracting(base))
+            return result
+        }
+
+        private static func merge<Element: Identifiable & Equatable>(
+            _ current: [Element]?, base: [Element]?, target: [Element]?
+        ) -> [Element]? where Element.ID: Hashable {
+            let merged = merge(current ?? [], base: base ?? [], target: target ?? [])
+            return merged.isEmpty ? nil : merged
+        }
+
+        private static func merge(
+            _ current: [UUID: CanvasPoint]?, base: [UUID: CanvasPoint]?, target: [UUID: CanvasPoint]?
+        ) -> [UUID: CanvasPoint]? {
+            let base = base ?? [:]
+            let target = target ?? [:]
+            var result = current ?? [:]
+            for (id, value) in base {
+                if let before = target[id] {
+                    if value != before, result[id] == value { result[id] = before }
+                } else if result[id] == value {
+                    result[id] = nil
+                }
+            }
+            for (id, value) in target where base[id] == nil && result[id] == nil {
+                result[id] = value
+            }
+            return result.isEmpty ? nil : result
+        }
     }
 
     /// Wie `update`, registriert die Änderung aber als rückgängig machbare Aktion.
@@ -175,18 +245,21 @@ final class PlannerStore: ObservableObject {
     func recorded(_ name: String, _ body: (inout Workspace) -> Void) -> Bool {
         let before = PlanState(current)
         let changed = update(body)
-        if changed { registerUndo(name, restoring: before) }
+        if changed { registerUndo(name, restoring: before, from: PlanState(current)) }
         return changed
     }
 
-    private func registerUndo(_ name: String, restoring state: PlanState) {
+    private func registerUndo(_ name: String, restoring target: PlanState, from base: PlanState) {
         guard let undoManager else { return }
         let demo = isDemo
         undoManager.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
                 guard store.isDemo == demo else { return }
-                let redo = PlanState(store.current)
-                if store.update({ state.apply(to: &$0) }) { store.registerUndo(name, restoring: redo) }
+                let current = PlanState(store.current)
+                let restored = target.restored(from: base, preserving: current)
+                if store.update({ restored.apply(to: &$0) }) {
+                    store.registerUndo(name, restoring: current, from: restored)
+                }
             }
         }
         undoManager.setActionName(name)
