@@ -51,6 +51,29 @@ enum Print {
     static func dayNumber(_ size: CGFloat) -> Font { .system(size: size, weight: .bold).width(.compressed) }
 }
 
+/// Die Schriftskala. Unter `micro` (10 pt) wird nichts gesetzt; Tageszahlen laufen über `Print`.
+enum TextSize {
+    static let micro: CGFloat = 10
+    static let caption: CGFloat = 11
+    static let small: CGFloat = 12
+    static let body: CGFloat = 13
+    static let heading: CGFloat = 15
+    static let title: CGFloat = 20
+    static let display: CGFloat = 24
+    static let page: CGFloat = 28
+    static let hero: CGFloat = 43
+}
+
+/// Die Eckenradien: Etiketten und Blattkanten, Bedienelemente, Karten.
+enum Radius {
+    static let small: CGFloat = 4
+    static let control: CGFloat = 5
+    static let card: CGFloat = 9
+}
+
+/// Kurze Druckantwort für alle eigenen Knöpfe: kaum sichtbares Eindrücken, schnell zurück.
+private let pressMotion = Animation.easeOut(duration: 0.12)
+
 struct ActionStyle: ButtonStyle {
     var primary = false
     var compact = false
@@ -61,15 +84,22 @@ struct ActionStyle: ButtonStyle {
         let text: Color = onBacking ? (primary ? Tone.blue : Tone.onBacking) : (primary ? .white : Tone.ink)
         let stroke: Color = onBacking || primary ? .clear : Tone.line
         return configuration.label
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: TextSize.small, weight: .semibold))
             .padding(.horizontal, compact ? 10 : 14)
             .frame(minHeight: compact ? 28 : 34)
             .foregroundStyle(text)
-            .background(fill, in: RoundedRectangle(cornerRadius: 5))
+            .background(fill, in: RoundedRectangle(cornerRadius: Radius.control))
             .overlay {
-                RoundedRectangle(cornerRadius: 5).strokeBorder(stroke)
+                RoundedRectangle(cornerRadius: Radius.control).strokeBorder(stroke)
             }
-            .opacity(configuration.isPressed ? 0.76 : 1)
+            // Gedrückt wird die Fläche dunkler statt blasser: das liest sich als Antwort, nicht als „deaktiviert“.
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.control)
+                    .fill(Color.black.opacity(configuration.isPressed ? 0.14 : 0))
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(pressMotion, value: configuration.isPressed)
     }
 }
 
@@ -88,13 +118,14 @@ struct RowStyle: ButtonStyle {
         @State private var hovered = false
 
         var body: some View {
+            // Gedrückt zeigt die Zeile ihre Auswahlfarbe; der Text bleibt voll lesbar.
+            let pressed = configuration.isPressed
             let fill: Color = onBacking
-                ? (selected ? Tone.backingDeep : hovered ? Tone.backingDeep.opacity(0.55) : .clear)
-                : (selected ? Tone.wash : hovered ? Tone.line.opacity(0.5) : .clear)
+                ? (selected || pressed ? Tone.backingDeep : hovered ? Tone.backingDeep.opacity(0.55) : .clear)
+                : (selected || pressed ? Tone.wash : hovered ? Tone.line.opacity(0.5) : .clear)
             configuration.label
                 .contentShape(Rectangle())
-                .background(fill, in: RoundedRectangle(cornerRadius: 5))
-                .opacity(configuration.isPressed ? 0.72 : 1)
+                .background(fill, in: RoundedRectangle(cornerRadius: Radius.control))
                 .onHover { hovered = $0 }
         }
     }
@@ -162,7 +193,7 @@ struct Mark: View {
         }
         .frame(width: 22, height: 26)
         .background(Tone.canvas)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.small))
         .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
         .accessibilityHidden(true)
     }

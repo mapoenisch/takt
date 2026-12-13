@@ -130,7 +130,7 @@ extension PlannerStore {
     @discardableResult
     func saveGoal(_ goal: Goal) -> Bool {
         guard Goal.canSetParent(goal.parentID, for: goal.id, in: current.planGoals) else { return false }
-        return update { workspace in
+        return recorded("Ziel speichern") { workspace in
             var goals = workspace.planGoals
             if let index = goals.firstIndex(where: { $0.id == goal.id }) { goals[index] = goal }
             else { goals.append(goal) }
@@ -139,7 +139,7 @@ extension PlannerStore {
     }
 
     func removeGoal(_ id: UUID) {
-        update { workspace in
+        recorded("Ziel löschen") { workspace in
             let parent = workspace.planGoals.first(where: { $0.id == id })?.parentID
             workspace.storedGoals = workspace.planGoals.filter { $0.id != id }.map {
                 var goal = $0
@@ -162,7 +162,7 @@ extension PlannerStore {
             guard taskIDs.contains(link.predecessor), taskIDs.contains(link.successor),
                   !TaskLink.wouldCreateCycle(link, in: current.links) else { return false }
         }
-        return update { workspace in
+        return recorded("Abhängigkeit ändern") { workspace in
             var links = workspace.links.filter { $0 != link }
             if enabled { links.append(link) }
             workspace.taskLinks = links
@@ -171,7 +171,7 @@ extension PlannerStore {
 
     func setCanvasPosition(_ id: UUID, position: CanvasPoint) {
         guard position.x.isFinite && position.y.isFinite else { return }
-        update { workspace in
+        recorded("Knoten verschieben") { workspace in
             var positions = workspace.positions
             positions[id] = position
             workspace.canvasPositions = positions

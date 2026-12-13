@@ -37,7 +37,7 @@ struct QuickCaptureView: View {
         let canSave = !title.isEmpty && !invalid
         VStack(alignment: .leading, spacing: 14) {
             Text("Aufgabe erfassen")
-                .font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .font(.system(size: TextSize.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
             TextField("Aufgabe", text: $input, prompt: Text("Was steht an?"))
                 .textFieldStyle(.roundedBorder)
                 .focused($inputFocused)

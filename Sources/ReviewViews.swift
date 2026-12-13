@@ -14,11 +14,11 @@ struct ReviewChoiceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Label(issue.kind.title, systemImage: issue.kind.symbol)
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Tone.blue)
-            Text(issue.prompt).font(.system(size: 13, weight: .semibold))
+                .font(.system(size: TextSize.caption, weight: .semibold)).foregroundStyle(Tone.blue)
+            Text(issue.prompt).font(.system(size: TextSize.body, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             if let evidence = issue.evidence {
-                Text("„\(evidence)“").font(.system(size: 11)).foregroundStyle(Tone.muted)
+                Text("„\(evidence)“").font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -36,8 +36,8 @@ struct ReviewChoiceCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tone.line).allowsHitTesting(false) }
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
+        .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Tone.line).allowsHitTesting(false) }
     }
 
     private func optionRow(_ index: Int, title: String, recommended: Bool = false) -> some View {
@@ -49,7 +49,7 @@ struct ReviewChoiceCard: View {
                     .foregroundStyle(selected == index ? Tone.blue : Tone.muted).padding(.top, 1)
                 Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 3)
-                if recommended { Text("Empfohlen").font(.system(size: 10, weight: .semibold)).foregroundStyle(Tone.blue) }
+                if recommended { Text("Empfohlen").font(.system(size: TextSize.micro, weight: .semibold)).foregroundStyle(Tone.blue) }
             }
             .padding(.horizontal, 6).padding(.vertical, 6)
         }.buttonStyle(RowStyle(selected: selected == index))
@@ -64,7 +64,7 @@ struct FactsList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Erkannte Angaben").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text("Erkannte Angaben").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(showEvidence ? "Belege ausblenden" : "Belege anzeigen") {
                     showEvidence.toggle()
@@ -77,13 +77,13 @@ struct FactsList: View {
                         ForEach(rows) { fact in
                             HStack(alignment: .top, spacing: 11) {
                                 Label(kind.title, systemImage: kind.symbol)
-                                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Tone.muted)
+                                    .font(.system(size: TextSize.caption, weight: .medium)).foregroundStyle(Tone.muted)
                                     .frame(width: 124, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(fact.value).font(.system(size: 12, weight: .medium)).textSelection(.enabled)
+                                    Text(fact.value).font(.system(size: TextSize.small, weight: .medium)).textSelection(.enabled)
                                     if showEvidence && !fact.evidence.isEmpty {
                                         Text([fact.section, "„\(fact.evidence)“"].compactMap { $0 }.joined(separator: " · "))
-                                            .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                                            .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                                             .textSelection(.enabled)
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -166,7 +166,7 @@ struct FileDesk: View {
     private var fileHistory: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Importiert (\(store.files.count))")
-                .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
@@ -195,26 +195,26 @@ struct FileDesk: View {
     private var dropArea: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "tray.and.arrow.down").font(.system(size: 19, weight: .medium))
+                Image(systemName: "tray.and.arrow.down").font(.system(size: TextSize.title, weight: .medium))
                     .foregroundStyle(Tone.blue).frame(width: 42, height: 42)
-                    .background(Tone.wash, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Tone.wash, in: RoundedRectangle(cornerRadius: Radius.card))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(targeted ? "Zum Importieren loslassen" : "Dateien hier ablegen")
-                        .font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                        .font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                     Text("PDF, Word, Markdown, Text oder Bilder")
-                        .font(.system(size: 12)).foregroundStyle(Tone.muted)
+                        .font(.system(size: TextSize.small)).foregroundStyle(Tone.muted)
                 }
                 Spacer(minLength: 6)
                 Button("Dateien auswählen") { chooser = true }
                     .buttonStyle(ActionStyle(primary: true)).disabled(store.importing)
             }
             Text("Takt liest Text und Scans aus. Codex analysiert die erkannten Textauszüge. Die Originaldatei bleibt lokal.")
-                .font(.system(size: 11)).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(targeted ? Tone.wash : Tone.panel, in: RoundedRectangle(cornerRadius: 10))
+        .background(targeted ? Tone.wash : Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: Radius.card)
                 .strokeBorder(targeted ? Tone.blue : Tone.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 .allowsHitTesting(false)
         }
@@ -240,23 +240,23 @@ struct FileDesk: View {
         let canImport = !store.importing && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 10) {
             Text("Text schreiben oder einfügen")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: TextSize.heading, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             TextEditor(text: $text)
-                .font(.system(size: 13))
+                .font(.system(size: TextSize.body))
                 .focused($textFocused)
                 .scrollContentBackground(.hidden)
                 .padding(5)
                 .frame(height: 110)
-                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 7))
+                .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.control))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 7)
+                    RoundedRectangle(cornerRadius: Radius.control)
                         .strokeBorder(textFocused ? Tone.blue : Tone.line)
                         .allowsHitTesting(false)
                 }
                 .accessibilityLabel("Text für die Analyse")
             Text("Takt speichert den Text lokal. Codex analysiert die Textauszüge. Gefundene Aufgaben kannst du im Ergebnis prüfen und übernehmen.")
-                .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Text analysieren") {
                 let submitted = text
@@ -270,7 +270,7 @@ struct FileDesk: View {
             .opacity(canImport ? 1 : 0.55)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 10))
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
     }
 
     private func fileRow(_ file: ImportedFile) -> some View {
@@ -283,7 +283,7 @@ struct FileDesk: View {
                 Text(file.name).fontWeight(active ? .semibold : .medium).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Text(statusTitle(file.status))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: TextSize.caption, weight: .medium))
                     .foregroundStyle(file.status == .failed ? Tone.rust : Tone.muted)
             }.padding(.horizontal, 8).frame(minHeight: 34)
         }.buttonStyle(RowStyle(selected: active)).accessibilityAddTraits(active ? .isSelected : [])
@@ -304,7 +304,7 @@ struct FileDesk: View {
         let openIssues = file.issues.filter { issue in !file.answers.contains(where: { $0.id == issue.id }) }
         return VStack(alignment: .leading, spacing: 15) {
             HStack(alignment: .top) {
-                Text(file.name).font(.system(size: 18, weight: .semibold)).lineLimit(2)
+                Text(file.name).font(.system(size: TextSize.title, weight: .semibold)).lineLimit(2)
                 Spacer()
                 if file.status != .ready {
                     Button("Erneut prüfen") { store.retryFile(file) }.buttonStyle(ActionStyle(compact: true))
@@ -318,7 +318,7 @@ struct FileDesk: View {
             }
             if !links.isEmpty {
                 Text("Vorgeschlagene Einträge")
-                    .font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    .font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
             }
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 ProposalReviewList(store: store, proposals: links, now: context.date, openProposal: openProposal)
@@ -327,7 +327,7 @@ struct FileDesk: View {
             if !completedLinks.isEmpty {
                 Label(completedLinks.count == 1 ? "1 Eintrag im Plan" : "\(completedLinks.count) Einträge im Plan",
                       systemImage: "checkmark.circle")
-                    .font(.system(size: 12)).foregroundStyle(Tone.pine)
+                    .font(.system(size: TextSize.small)).foregroundStyle(Tone.pine)
             }
             ForEach(openIssues) { issue in
                 ReviewChoiceCard(issue: issue) { selection in
@@ -336,7 +336,7 @@ struct FileDesk: View {
             }
             ForEach(file.answers) { answer in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(answer.prompt).foregroundStyle(Tone.muted).font(.system(size: 11))
+                    Text(answer.prompt).foregroundStyle(Tone.muted).font(.system(size: TextSize.caption))
                     Label(answer.text, systemImage: "checkmark.circle").foregroundStyle(Tone.pine)
                 }
             }
@@ -347,7 +347,7 @@ struct FileDesk: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.raised, in: RoundedRectangle(cornerRadius: 9))
-        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tone.line).allowsHitTesting(false) }
+        .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.card))
+        .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Tone.line).allowsHitTesting(false) }
     }
 }

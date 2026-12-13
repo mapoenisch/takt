@@ -153,7 +153,7 @@ final class AppleSources: ObservableObject {
         var known = Set(planner.entries.map(\.id))
         let fresh = entries.filter { known.insert($0.id).inserted }
         guard !fresh.isEmpty else { message = "Keine neuen Erinnerungen in dieser Liste."; return }
-        if planner.update({ $0.entries += fresh }) {
+        if planner.recorded("Erinnerungen übernehmen", { $0.entries += fresh }) {
             message = fresh.count == 1 ? "Eine Erinnerung übernommen." : "\(fresh.count) Erinnerungen übernommen."
         }
     }
@@ -214,6 +214,6 @@ struct AppleSourcesSettings: View {
             if let message = apple.message { Text(message).foregroundStyle(Tone.muted) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 9))
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
     }
 }
