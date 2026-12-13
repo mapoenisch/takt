@@ -20,7 +20,7 @@ struct EventFields: View {
                 DatePicker(entry.timed ? "Ende" : "Letzter Tag", selection: end, in: start.wrappedValue...,
                            displayedComponents: components)
                 if entry.event?.recurrenceSpec != nil {
-                    Text("Importierte Wiederholungsregel").font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    Text("Importierte Wiederholungsregel").font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                 }
                 Picker("Wiederholung", selection: repeats) {
                     ForEach(RepeatRule.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -44,7 +44,7 @@ struct EventFields: View {
                 }
                 if entry.event?.reminderMinutes != nil && preferences.remindersEnabled != true {
                     Text("Aktiviere für Mitteilungen die Erinnerungen unter Einstellungen → Allgemein.")
-                        .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                        .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                 }
             }
             TextField("Ort oder Adresse", text: stringField(\.place, fallback: entry.eventPlace))
@@ -208,7 +208,7 @@ struct ReadOnlyEvent: View {
         let entry = occurrence.entry
         VStack(alignment: .leading, spacing: 13) {
             Label(layer?.name ?? "Kalender", systemImage: "calendar").foregroundStyle(Tone.muted)
-            Text(entry.title).font(.system(size: 23, weight: .semibold)).textSelection(.enabled)
+            Text(entry.title).font(.system(size: TextSize.display, weight: .semibold)).textSelection(.enabled)
             Label(dateLabel, systemImage: "clock")
             if let place = entry.eventPlace, !place.isEmpty { Label(place, systemImage: "mappin").textSelection(.enabled) }
             if let guests = entry.event?.guests, !guests.isEmpty { Label(guests.joined(separator: ", "), systemImage: "person.2") }
@@ -224,14 +224,15 @@ struct ReadOnlyEvent: View {
         let formatter = DateFormatter()
         formatter.locale = german
         formatter.timeZone = preferences.calendar.timeZone
-        formatter.dateFormat = "EEEE, d. MMMM yyyy"
+        // Lokalisierte Vorlage statt festem Muster: Reihenfolge und Satzzeichen kommen aus dem Gebietsschema.
+        formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyy")
         if !occurrence.entry.timed {
             let last = preferences.calendar.date(byAdding: .day, value: -1, to: occurrence.end) ?? occurrence.start
             let start = formatter.string(from: occurrence.start)
             if preferences.calendar.isDate(last, inSameDayAs: occurrence.start) { return start + " · Ganztägig" }
             return start + " – " + formatter.string(from: last)
         }
-        formatter.dateFormat += ", HH:mm"
+        formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyyHHmm")
         return formatter.string(from: occurrence.start) + " – " + formatter.string(from: occurrence.end)
     }
 }

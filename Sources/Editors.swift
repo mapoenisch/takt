@@ -53,7 +53,7 @@ struct EntryEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: entry.kind.symbol).foregroundStyle(Tone.blue)
-                Text(title).font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.system(size: TextSize.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
             }.padding(.horizontal, 22).padding(.vertical, 16)
             Rectangle().fill(Tone.line).frame(height: 1)
@@ -93,7 +93,7 @@ struct EntryEditor: View {
                     metadataSection
                     if let origin = entry.origin {
                         VStack(alignment: .leading, spacing: 7) {
-                            Text("\(origin.label) · \(origin.title)").font(.system(size: 12, weight: .semibold))
+                            Text("\(origin.label) · \(origin.title)").font(.system(size: TextSize.small, weight: .semibold))
                             Text("„\(origin.evidence)“").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             if let reason = proposal?.reason, !reason.isEmpty { Text(reason).foregroundStyle(Tone.muted) }
                             if let link = origin.link, let url = URL(string: link),
@@ -106,7 +106,7 @@ struct EntryEditor: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
                     }
                 }.padding(22)
             }
@@ -140,7 +140,8 @@ struct EntryEditor: View {
                 entry.event = event
             }
         }
-        .confirmationDialog("Eintrag löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog(entry.title.trimmingCharacters(in: .whitespaces).isEmpty ? "Eintrag löschen?" : "„\(entry.title)“ löschen?",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Eintrag löschen", role: .destructive) { delete(); dismiss() }
             Button("Abbrechen", role: .cancel) {}
         }
@@ -155,7 +156,7 @@ struct EntryEditor: View {
             }
             if !detail.requirements.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("Voraussetzungen für den Abschluss").font(.system(size: 13, weight: .semibold))
+                    Text("Voraussetzungen für den Abschluss").font(.system(size: TextSize.body, weight: .semibold))
                     ForEach(detail.requirements) { item in
                         Toggle(item.title, isOn: Binding(get: {
                             entry.detail?.requirements.first(where: { $0.id == item.id })?.done ?? false
@@ -167,11 +168,11 @@ struct EntryEditor: View {
                     }
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Tone.panel, in: RoundedRectangle(cornerRadius: 8))
+                .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
             }
             ForEach(detail.answers) { answer in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(answer.prompt).font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    Text(answer.prompt).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                     Label(answer.text, systemImage: "checkmark.circle").foregroundStyle(Tone.pine)
                 }
             }
@@ -185,7 +186,7 @@ struct EntryEditor: View {
     @ViewBuilder private var metadataSection: some View {
         if let details = entry.detail {
             if let focus = details.focus {
-                Label(focus, systemImage: "scope").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tone.blue)
+                Label(focus, systemImage: "scope").font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(Tone.blue)
             }
             if !details.facts.isEmpty { FactsList(facts: details.facts) }
         }
@@ -270,7 +271,7 @@ struct EntryEditor: View {
             }
             if (!reminders.isEmpty || entry.followUp != nil) && calendarPreferences.remindersEnabled != true {
                 Text("Aktiviere für Mitteilungen die Erinnerungen unter Einstellungen → Allgemein.")
-                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             }
         }
     }
@@ -322,15 +323,15 @@ struct EntryEditor: View {
                 }
                 if entry.due == nil {
                     Text("Lege eine Frist fest, damit Takt diese Erinnerung planen kann.")
-                        .font(.system(size: 11)).foregroundStyle(Tone.rust)
+                        .font(.system(size: TextSize.caption)).foregroundStyle(Tone.rust)
                 } else if !entry.timed {
                     Text("Bei Fristen ohne Uhrzeit gilt 09:00 Uhr.")
-                        .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                        .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                 }
             }
             if let date = entry.taskReminderDate(reminder), date <= .now {
                 Text("Der Erinnerungszeitpunkt liegt in der Vergangenheit.")
-                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             }
         }
     }
@@ -361,14 +362,14 @@ struct SourcesView: View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Quellencheck").font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    Text("Quellencheck").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                     Text(store.scanning ? "Takt liest die ausgewählten Quellen …" : store.lastSourceScan?.summary ?? "Noch kein Check gelaufen")
                         .foregroundStyle(Tone.muted)
                     if let last = store.lastSourceScan {
                         Text(displayDate(last.date, "d. MMMM yyyy, HH:mm"))
-                            .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                            .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                         ForEach(last.errors, id: \.self) { error in
-                            Text(error).font(.system(size: 12)).foregroundStyle(Tone.rust)
+                            Text(error).font(.system(size: TextSize.small)).foregroundStyle(Tone.rust)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -378,9 +379,9 @@ struct SourcesView: View {
                 Button("Jetzt prüfen") { store.scan() }.buttonStyle(ActionStyle(primary: true))
                     .disabled(store.scanning || !store.data.hasSources)
             }
-            .padding(16).background(Tone.panel, in: RoundedRectangle(cornerRadius: 9))
+            .padding(16).background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
             VStack(alignment: .leading, spacing: 12) {
-                Text("Datenquellen").font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text("Datenquellen").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Toggle(isOn: Binding(get: { settings.mail }, set: { value in store.changeSettings { $0.mail = value } })) {
                     Label("Apple Mail", systemImage: "envelope")
                 }.toggleStyle(.switch).disabled(store.scanning)
@@ -396,11 +397,11 @@ struct SourcesView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(folder.name, systemImage: "folder").fontWeight(.semibold)
-                            Text(folder.path).font(.system(size: 11)).foregroundStyle(Tone.muted).lineLimit(1).truncationMode(.middle)
+                            Text(folder.path).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
                         Button { store.changeSettings { $0.folders.removeAll { $0.id == folder.id } } } label: {
-                            Image(systemName: "minus.circle").font(.system(size: 15))
+                            Image(systemName: "minus.circle").font(.system(size: TextSize.heading))
                         }.buttonStyle(.plain).help("Quelle entfernen").accessibilityLabel("\(folder.name) entfernen")
                             .disabled(store.scanning)
                     }.padding(.vertical, 3)
@@ -421,7 +422,7 @@ struct SourcesView: View {
                         Text(source.state.title)
                             .foregroundStyle(source.state == .failed ? Tone.rust : Tone.muted)
                     }
-                    .font(.system(size: 12))
+                    .font(.system(size: TextSize.small))
                     .foregroundStyle(Tone.muted)
                     .accessibilityElement(children: .combine)
                 }
@@ -429,7 +430,7 @@ struct SourcesView: View {
             let connectedProjects = store.data.projects.filter { $0.connection?.activeSource == true }
             if !connectedProjects.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Verknüpfte Projekte").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    Text("Verknüpfte Projekte").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                     ForEach(connectedProjects) { project in
                         Label(project.name + " · " + project.kind.title, systemImage: project.icon)
                             .foregroundStyle(Tone.muted)
@@ -438,7 +439,7 @@ struct SourcesView: View {
             }
             Rectangle().fill(Tone.line).frame(height: 1)
             VStack(alignment: .leading, spacing: 9) {
-                Text("Projektfokus").font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text("Projektfokus").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Text("Codex priorisiert diese Themen und die Projekte in deinem Plan. Laufende Mailgespräche werden höher gewichtet.")
                     .foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
                 ForEach(settings.focusAreas) { focus in
@@ -460,7 +461,7 @@ struct SourcesView: View {
                     .foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
                 if let detail = store.dailyCheck.detail, let lastRun = store.dailyCheck.lastRun {
                     Text("\(displayDate(lastRun, "dd.MM., HH:mm")) · \(detail)")
-                        .font(.system(size: 12)).foregroundStyle(store.dailyCheck.state == .failed ? Tone.rust : Tone.muted)
+                        .font(.system(size: TextSize.small)).foregroundStyle(store.dailyCheck.state == .failed ? Tone.rust : Tone.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Beispielansicht öffnen") { store.showDemo() }.buttonStyle(ActionStyle(compact: true)).padding(.top, 5)

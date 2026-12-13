@@ -20,43 +20,8 @@ struct TaktApp: App {
         }
         .defaultSize(width: 1240, height: 798)
         .windowStyle(.hiddenTitleBar)
-    }
-}
-
-enum Destination: Equatable {
-    case today, inbox, upcoming, calendar, goals, proposals, files, completed, sources
-    case project(UUID)
-    case filtered(PlannerFilter)
-
-    var symbol: String {
-        switch self {
-        case .today: "sun.max"
-        case .inbox: "tray"
-        case .upcoming: "calendar.badge.clock"
-        case .calendar: "calendar"
-        case .goals: "scope"
-        case .proposals: "text.magnifyingglass"
-        case .files: "tray.and.arrow.down"
-        case .completed: "checkmark.circle"
-        case .sources: "slider.horizontal.3"
-        case .project: "folder"
-        case .filtered(let filter): filter.symbol
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .today: "Heute"
-        case .inbox: "Eingang"
-        case .upcoming: "Demnächst"
-        case .calendar: "Kalender"
-        case .goals: "Ziel-Canvas"
-        case .proposals: "Vorschläge"
-        case .files: "Dateien"
-        case .completed: "Erledigt"
-        case .sources: "Quellen & Check"
-        case .project: "Projekt"
-        case .filtered(let filter): filter.title
+        .commands {
+            PlannerCommands()
         }
     }
 }
@@ -67,10 +32,12 @@ enum PlannerSheet: Identifiable {
     case entry(Entry, Suggestion?, initialPredecessors: Set<UUID> = [], occurrenceOf: (UUID, Date)? = nil)
     case readOnlyEvent(CalendarOccurrence)
     case project(Project)
+    case shortcuts
 
     var id: String {
         switch self {
         case .capture: "capture"
+        case .shortcuts: "shortcuts"
         case .taskPlan(let request): "task-plan-\(request.id)"
         case .entry(let entry, _, _, _): "entry-\(entry.id.uuidString)"
         case .readOnlyEvent(let occurrence): "event-\(occurrence.id)"
@@ -80,10 +47,6 @@ enum PlannerSheet: Identifiable {
 }
 
 struct PlannerView: View {
-    private enum MainView: Hashable {
-        case tasks, calendar
-    }
-
     @ObservedObject var store: PlannerStore
     @ObservedObject var captureService: CaptureService
     @StateObject private var apple = AppleSources()
@@ -91,7 +54,8 @@ struct PlannerView: View {
     @StateObject private var windowObserver = WindowZoomObserver()
     @StateObject private var captureShortcut = CaptureShortcut()
     @State private var destination: Destination = .today
-    @State private var lastTaskDestination: Destination = .today
+    @State private var columns: NavigationSplitViewVisibility = .all
+    @Environment(\.undoManager) private var undoManager
     @State private var settingsSection: SettingsSection = .sources
     @State private var sheet: PlannerSheet?
     @State private var recurringOccurrence: CalendarOccurrence?
@@ -105,7 +69,6 @@ struct PlannerView: View {
     @State private var pendingFiles: [URL] = []
     @State private var now = Date.now
     @FocusState private var searchFocus: Bool
-    @FocusState private var mainViewFocus: MainView?
     @State private var selectedDay = plannerCalendar.startOfDay(for: .now)
     @AppStorage("takt.tornDay") private var tornDay: Double = 0
     @State private var tearing = false
@@ -147,27 +110,55 @@ struct PlannerView: View {
         guard case .project(let id) = destination else { return nil }
         return store.project(id)
     }
-    private var selectedMainView: MainView? {
-        guard search.isEmpty else { return nil }
-        switch destination {
-        case .today, .inbox, .upcoming, .project, .filtered: return .tasks
-        case .calendar: return .calendar
-        default: return nil
-        }
+    /// Die Auswahl der Seitenleiste; während einer Suche ist kein Ziel ausgewählt.
+    private var sidebarSelection: Binding<Destination?> {
+        Binding(get: { search.isEmpty ? destination : nil },
+                set: { if let next = $0 { navigate(next) } })
+    }
+
+    private var actions: PlannerActions {
+        PlannerActions(
+            navigate: { navigate($0) },
+            newTask: { if sheet == nil { sheet = .capture } },
+            newAppointment: { if sheet == nil { newEntry(.appointment) } },
+            newProject: { if sheet == nil { sheet = .project(Project(name: "", color: store.projects.count % 5)) } },
+            focusSearch: { if sheet == nil { searchFocus = true } },
+            tearOff: !torn && !tearing && sheet == nil ? {
+                navigate(.today)
+                tearOff()
+            } : nil,
+            restoreSheet: torn ? { restoreSheet() } : nil,
+            runCheck: !store.isDemo && !store.scanning && store.data.hasSources ? { store.scan() } : nil,
+            showShortcuts: { if sheet == nil { sheet = .shortcuts } },
+            showDemo: store.isDemo ? nil : { store.showDemo(); navigate(.today) },
+            sidebarVisible: columns != .detailOnly,
+            toggleSidebar: {
+                withAnimation(.easeOut(duration: 0.2)) { columns = columns == .detailOnly ? .all : .detailOnly }
+            }
+        )
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 214)
+        NavigationSplitView(columnVisibility: $columns) {
+            sidebar
+                .frame(minWidth: 206, idealWidth: 220)
+                .navigationSplitViewColumnWidth(min: 206, ideal: 220, max: 300)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
             VStack(spacing: 0) {
                 toolbar
                 workspaceBody
             }
+            .background(Tone.backing)
         }
-        .font(.system(size: 13))
+        .navigationSplitViewStyle(.balanced)
+        .font(.system(size: TextSize.body))
         .foregroundStyle(Tone.ink)
         .background(Tone.backing)
         .background { WindowAccessor { windowObserver.attach(to: $0) } }
+        .focusedSceneValue(\.plannerActions, actions)
+        .onAppear { store.undoManager = undoManager }
+        .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .onAppear { captureShortcut.register() }
         .onAppear { refreshAppleSources() }
         .onChange(of: selectedDay) { _, _ in refreshAppleSources() }
@@ -249,12 +240,14 @@ struct PlannerView: View {
                     store.removeProject(project)
                     navigate(.today)
                 }
+            case .shortcuts:
+                ShortcutOverview()
             }
         }
         .alert("Plan konnte nicht aktualisiert werden", isPresented: Binding(
             get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } }
         )) {
-            Button("OK") { store.storageError = nil }
+            Button("Verstanden") { store.storageError = nil }
         } message: { Text(store.storageError ?? "") }
         .confirmationDialog("Aufgabe noch blockiert", isPresented: $confirmBlocked, titleVisibility: .visible) {
             if let entry = blockedEntry {
@@ -333,8 +326,11 @@ struct PlannerView: View {
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                     }
-                    .rotationEffect(.degrees(isToday && tearing && !reduceMotion ? 7 : 0), anchor: .topLeading)
-                    .offset(y: isToday && tearing && !reduceMotion ? 140 : 0)
+                    // Das Blatt wächst nur so weit wie sein Inhalt; breite Fenster zeigen mehr Rückwand statt leerem Papier.
+                    .frame(maxWidth: 980)
+                    // Beim Abreißen kippt das Blatt an der linken oberen Ecke weg und fällt um gut ein Drittel seiner Höhe.
+                    .rotationEffect(.degrees(isToday && tearing && !reduceMotion ? 12 : 0), anchor: .topLeading)
+                    .offset(y: isToday && tearing && !reduceMotion ? proxy.size.height * 0.35 : 0)
                     .opacity(isToday && (tearing || revealing) ? 0 : 1)
                     if split {
                         ScrollView { dayPanel(inline: false) }
@@ -342,6 +338,7 @@ struct PlannerView: View {
                             .frame(width: 282)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -356,128 +353,162 @@ struct PlannerView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        List(selection: sidebarSelection) {
+            Section {
+                ForEach(PlannerShortcuts.destinations.map(\.0), id: \.self) { sidebarRow($0) }
+            }
+            Section(isExpanded: $showFilters) {
+                ForEach(PlannerFilter.allCases) { sidebarRow(.filtered($0)) }
+            } header: {
+                sidebarHeader("Filter")
+            }
+            Section {
+                ForEach(store.projects) { project in
+                    sidebarRow(.project(project.id), project: project)
+                        .contextMenu {
+                            Button("Projekt bearbeiten …") { sheet = .project(project) }
+                        }
+                }
+            } header: {
+                HStack {
+                    sidebarHeader("Projekte")
+                    Spacer()
+                    Button { sheet = .project(Project(name: "", color: store.projects.count % 5)) } label: {
+                        Image(systemName: "plus").foregroundStyle(Tone.onBacking).frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(RowStyle(onBacking: true))
+                    .help("Projekt erstellen").accessibilityLabel("Projekt erstellen")
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .tint(Tone.backingDeep)
+        .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 9) {
                 Mark(light: true)
-                Text("Takt").font(.system(size: 20, weight: .bold)).tracking(-0.4)
+                Text("Takt").font(.system(size: TextSize.title, weight: .bold)).tracking(-0.4)
                     .foregroundStyle(Tone.onBacking)
                 Spacer(minLength: 0)
             }
             .padding(.top, 52)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 14)
             .background {
                 Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) {
                     windowObserver.zoom()
                 }
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    nav(.today, count: todayTasks.count + late.count)
-                    nav(.inbox, count: inbox.count)
-                    nav(.upcoming)
-                    nav(.goals)
-                    nav(.proposals, count: activeProposals.count)
-                    nav(.files)
-                    nav(.completed)
-                    Button { withAnimation(.easeOut(duration: 0.18)) { showFilters.toggle() } } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                                .rotationEffect(.degrees(showFilters ? 90 : 0))
-                                .frame(width: 19)
-                            Text("Filter").fontWeight(.medium)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Tone.onBacking)
-                        .padding(.horizontal, 9).frame(height: 30)
-                    }
-                    .buttonStyle(RowStyle(onBacking: true))
-                    .padding(.top, 6)
-                    .accessibilityValue(showFilters ? "Ausgeklappt" : "Eingeklappt")
-                    if showFilters {
-                        ForEach(PlannerFilter.allCases) { nav(.filtered($0)).padding(.leading, 12) }
-                    }
-                    Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 16).padding(.horizontal, 8)
-                    HStack {
-                        Text("Projekte").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tone.onBackingMuted)
-                        Spacer()
-                        Button { sheet = .project(Project(name: "", color: store.projects.count % 5)) } label: {
-                            Image(systemName: "plus").foregroundStyle(Tone.onBacking).frame(width: 24, height: 24)
-                        }.buttonStyle(RowStyle(onBacking: true)).help("Projekt erstellen").accessibilityLabel("Projekt erstellen")
-                    }
-                    .padding(.leading, 10)
-                    ForEach(store.projects) { project in
-                        nav(.project(project.id), project: project)
-                    }
-                }.padding(.bottom, 12)
-            }
-            nav(.sources)
-            Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 10).padding(.horizontal, 8)
-            HStack(spacing: 7) {
-                Circle().fill(store.data.hasSources ? Tone.onBacking : .clear)
-                    .overlay { Circle().strokeBorder(Tone.onBackingMuted, lineWidth: 1) }
-                    .frame(width: 7, height: 7)
-                Text(store.scanning ? "Codex prüft Quellen" : store.data.hasSources ? "Quellen verbunden" : "Lokaler Arbeitsbereich")
-                    .font(.system(size: 11)).lineLimit(1)
-            }.foregroundStyle(Tone.onBackingMuted).padding(.horizontal, 10).padding(.bottom, 16)
         }
-        .padding(.horizontal, 12)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                let active = destination == .sources && search.isEmpty
+                Button { navigate(.sources) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: Destination.sources.symbol).font(.system(size: TextSize.body, weight: .medium)).frame(width: 19)
+                        Text(Destination.sources.title).fontWeight(active ? .bold : .medium).lineLimit(1)
+                        Spacer(minLength: 3)
+                    }
+                    .frame(height: 34)
+                    .padding(.horizontal, 9)
+                    .foregroundStyle(Tone.onBacking)
+                }
+                .buttonStyle(RowStyle(selected: active, onBacking: true))
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .help("Quellen & Check · ⌘,")
+                Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 10).padding(.horizontal, 8)
+                HStack(spacing: 7) {
+                    Circle().fill(store.data.hasSources ? Tone.onBacking : .clear)
+                        .overlay { Circle().strokeBorder(Tone.onBackingMuted, lineWidth: 1) }
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(store.scanning ? "Codex prüft Quellen …" : store.data.hasSources ? "Quellen verbunden" : "Lokaler Arbeitsbereich")
+                        .font(.system(size: TextSize.caption)).lineLimit(1)
+                }
+                .foregroundStyle(Tone.onBackingMuted).padding(.horizontal, 10).padding(.bottom, 16)
+            }
+            .padding(.horizontal, 12)
+        }
         .background(Tone.backing)
     }
 
-    private func nav(_ item: Destination, count: Int? = nil, project: Project? = nil) -> some View {
-        let active = destination == item && search.isEmpty
-        return Button {
-            navigate(item)
-        } label: {
-            HStack(spacing: 9) {
-                if let project {
-                    Image(systemName: project.icon).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Tone.project(project.color))
-                        .frame(width: 19, height: 19)
-                        .background(Tone.canvas, in: RoundedRectangle(cornerRadius: 3))
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: item.symbol).font(.system(size: 14, weight: .medium)).frame(width: 19)
-                }
-                Text(project?.name ?? item.title).fontWeight(active ? .bold : .medium).lineLimit(1)
-                Spacer(minLength: 3)
-                if let count, count > 0 {
-                    Text(count, format: .number).font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(active ? Tone.onBacking : Tone.onBackingMuted)
-                }
-            }
-            .frame(height: 34)
-            .padding(.horizontal, 9)
-            .foregroundStyle(Tone.onBacking)
+    private func sidebarHeader(_ title: String) -> some View {
+        Text(title).font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(Tone.onBackingMuted)
+    }
+
+    private func sidebarCount(_ item: Destination) -> Int {
+        switch item {
+        case .today: todayTasks.count + late.count
+        case .inbox: inbox.count
+        case .proposals: activeProposals.count
+        default: 0
         }
-        .buttonStyle(RowStyle(selected: active, onBacking: true))
-        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func sidebarRow(_ item: Destination, project: Project? = nil) -> some View {
+        let active = destination == item && search.isEmpty
+        let count = sidebarCount(item)
+        let key = PlannerShortcuts.destinations.first { $0.0 == item }.map { " · ⌘\($0.1.character)" } ?? ""
+        return HStack(spacing: 9) {
+            if let project {
+                Image(systemName: project.icon).font(.system(size: TextSize.caption, weight: .semibold))
+                    .foregroundStyle(Tone.project(project.color))
+                    .frame(width: 19, height: 19)
+                    .background(Tone.canvas, in: RoundedRectangle(cornerRadius: Radius.small))
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: item.symbol).font(.system(size: TextSize.body, weight: .medium)).frame(width: 19)
+                    .accessibilityHidden(true)
+            }
+            Text(project?.name ?? item.title).fontWeight(active ? .bold : .medium).lineLimit(1)
+            Spacer(minLength: 3)
+            if count > 0 {
+                Text(count, format: .number).font(.system(size: TextSize.caption, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(active ? Tone.onBacking : Tone.onBackingMuted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(height: 26)
+        .foregroundStyle(Tone.onBacking)
+        .contentShape(Rectangle())
+        .tag(item)
+        .help((project?.name ?? item.title) + key)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(count > 0 ? "\(count) offen" : "")
     }
 
     private var toolbar: some View {
         HStack(spacing: 12) {
+            if columns == .detailOnly {
+                Button { withAnimation(.easeOut(duration: 0.2)) { columns = .all } } label: {
+                    Image(systemName: "sidebar.left").foregroundStyle(Tone.onBacking).frame(width: 28, height: 28)
+                }
+                .buttonStyle(RowStyle(onBacking: true))
+                .help("Seitenleiste einblenden · ⌃⌘S")
+                .accessibilityLabel("Seitenleiste einblenden")
+                .padding(.leading, 72)
+            }
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Tone.muted)
-                TextField("Plan durchsuchen", text: $filter)
+                Image(systemName: "magnifyingglass").foregroundStyle(Tone.muted).accessibilityHidden(true)
+                TextField("Plan durchsuchen", text: $filter, prompt: Text("Plan durchsuchen …"))
                     .accessibilityLabel("Plan und Dateien durchsuchen")
                     .textFieldStyle(.plain)
                     .focused($searchFocus)
+                    .onExitCommand { filter = ""; searchFocus = false }
                 if filter.isEmpty {
-                    Text("⌘ F").font(.system(size: 10, weight: .medium)).foregroundStyle(Tone.muted)
+                    Text("⌘\u{00A0}F").font(.system(size: TextSize.micro, weight: .medium)).foregroundStyle(Tone.muted)
+                        .accessibilityHidden(true)
                 } else {
                     Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Tone.muted) }
                         .buttonStyle(.plain).accessibilityLabel("Suche löschen")
                 }
             }
             .padding(.horizontal, 10)
-            .frame(minWidth: 105, idealWidth: 222, maxWidth: 222)
+            .frame(minWidth: 105, idealWidth: 240, maxWidth: 240)
             .frame(height: 33)
             .foregroundStyle(Tone.ink)
-            .background(Tone.canvas, in: RoundedRectangle(cornerRadius: 5))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(searchFocus ? Tone.onBacking : .clear, lineWidth: 2) }
-            mainViewSwitcher
-                .fixedSize(horizontal: true, vertical: false)
+            .background(Tone.canvas, in: RoundedRectangle(cornerRadius: Radius.control))
+            .overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(searchFocus ? Tone.onBacking : .clear, lineWidth: 2) }
             Spacer(minLength: 4)
             if store.isDemo {
                 Button {
@@ -486,25 +517,26 @@ struct PlannerView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text("Beispielansicht").fontWeight(.medium)
-                        Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold))
+                        Image(systemName: "arrow.right").font(.system(size: TextSize.micro, weight: .semibold))
                         Text("Mein Plan").fontWeight(.semibold)
-                    }.foregroundStyle(Tone.onBacking)
-                }.buttonStyle(.plain).help("Zum eigenen Plan wechseln")
+                    }
+                }
+                .buttonStyle(ActionStyle(compact: true, onBacking: true))
+                .help("Zum eigenen Plan wechseln")
             }
             Button { sheet = .capture } label: { Label("Aufgabe", systemImage: "plus") }
                 .buttonStyle(ActionStyle(primary: true, onBacking: true))
-                .keyboardShortcut("n")
                 .help(captureShortcut.registered ? "Aufgabe erfassen · ⌘N · systemweit ⌃⇧N" : "Aufgabe erfassen · ⌘N")
             Menu {
                 if !captureShortcut.registered { Text("Systemweiter Kurzbefehl ⌃⇧N nicht verfügbar") }
-                Button("Termin hinzufügen") { newEntry(.appointment) }.keyboardShortcut("n", modifiers: [.command, .shift])
-                Button("Projekt erstellen") { sheet = .project(Project(name: "", color: store.projects.count % 5)) }
+                Button("Termin hinzufügen …") { newEntry(.appointment) }
+                Button("Projekt erstellen …") { sheet = .project(Project(name: "", color: store.projects.count % 5)) }
+                Divider()
+                Button("Kurzbefehle anzeigen") { sheet = .shortcuts }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 18)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).tint(Tone.onBacking)
                 .fixedSize().help("Weitere Einträge").accessibilityLabel("Weitere Einträge")
-            Button("Suche fokussieren") { searchFocus = true }.keyboardShortcut("f").hidden()
-                .frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .padding(.leading, 4).padding(.trailing, 20).frame(height: 52)
         .padding(.top, 22)
@@ -513,41 +545,6 @@ struct PlannerView: View {
                 windowObserver.zoom()
             }
         }
-    }
-
-    private var mainViewSwitcher: some View {
-        HStack(spacing: 2) {
-            switcherButton("Aufgaben", symbol: "checklist", view: .tasks) {
-                navigate(lastTaskDestination)
-            }
-            switcherButton("Kalender", symbol: "calendar", view: .calendar) {
-                navigate(.calendar)
-            }
-        }
-        .padding(3)
-        .background(Tone.backingDeep, in: RoundedRectangle(cornerRadius: 6))
-        .help("Zwischen Aufgabenansicht und Kalenderansicht wechseln")
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Ansichtsumschalter")
-        .onChange(of: selectedMainView) { _, selection in
-            if mainViewFocus != nil { mainViewFocus = selection }
-        }
-    }
-
-    private func switcherButton(_ title: String, symbol: String, view: MainView, action: @escaping () -> Void) -> some View {
-        let active = selectedMainView == view
-        return Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 12, weight: active ? .semibold : .medium))
-                .foregroundStyle(active ? Tone.ink : Tone.onBacking)
-                .padding(.horizontal, 10)
-                .frame(height: 27)
-                .background(active ? Tone.canvas : .clear, in: RoundedRectangle(cornerRadius: 4))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focused($mainViewFocus, equals: view)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     @ViewBuilder private func header(compact: Bool = false) -> some View {
@@ -568,7 +565,7 @@ struct PlannerView: View {
                     Text(displayDate(day, "EEEE")).font(.system(size: compact ? 24 : 30, weight: .bold)).tracking(-0.6)
                         .foregroundStyle(sunday ? Tone.red : Tone.ink)
                     Text("\(displayDate(day, "MMMM yyyy")) · KW \(calendar.component(.weekOfYear, from: day))")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Tone.muted)
+                        .font(.system(size: TextSize.heading, weight: .medium)).foregroundStyle(Tone.muted)
                 }
                 .padding(.bottom, compact ? 10 : 16)
                 Spacer(minLength: 0)
@@ -584,11 +581,11 @@ struct PlannerView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(search.isEmpty ? currentProject?.name ?? destination.title : "Suche")
-                    .font(.system(size: 43, weight: .semibold)).tracking(-1.7)
+                    .font(.system(size: TextSize.hero, weight: .semibold)).tracking(-1.7)
                     .accessibilityAddTraits(.isHeader)
                 if let currentProject, search.isEmpty {
                     Button { sheet = .project(currentProject) } label: {
-                        Image(systemName: "ellipsis.circle").font(.system(size: 17))
+                        Image(systemName: "ellipsis.circle").font(.system(size: TextSize.title))
                     }.buttonStyle(.plain).foregroundStyle(Tone.muted).accessibilityLabel("Projekt bearbeiten")
                 }
             }
@@ -682,7 +679,7 @@ struct PlannerView: View {
                     Button("Blatt zurückholen") { restoreSheet() }.buttonStyle(ActionStyle(compact: true))
                 }
                 .padding(.horizontal, 12).frame(minHeight: 44)
-                .background(Tone.panel, in: RoundedRectangle(cornerRadius: 4))
+                .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.small))
             }
             if !late.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
@@ -734,33 +731,28 @@ struct PlannerView: View {
                         }
                     }
                 }
-                Button { newEntry(.appointment, due: day) } label: {
-                    Label("Termin hinzufügen", systemImage: "plus")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.blue)
-                        .padding(.horizontal, 8).frame(height: 32)
-                }.buttonStyle(RowStyle())
+                addRow("Termin hinzufügen") { newEntry(.appointment, due: day) }
             }
             VStack(alignment: .leading, spacing: 7) {
                 sectionTitle("Aufgaben", count: dayTasks.count)
                 if dayTasks.isEmpty {
-                    empty(torn ? "Für morgen ist nichts eingetragen" : "Keine Aufgaben für heute",
-                          message: "Hier stehen fällige Aufgaben und geplante Arbeitszeiten.", action: "Aufgabe erfassen") { sheet = .capture }
+                    Text(torn ? "Für morgen ist nichts eingetragen" : "Keine Aufgaben für heute")
+                        .foregroundStyle(Tone.muted)
+                        .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .top) { Rectangle().fill(Tone.line).frame(height: 1) }
+                        .overlay(alignment: .bottom) { Rectangle().fill(Tone.line).frame(height: 1) }
                 } else {
                     entryList(dayTasks)
-                    Button { sheet = .capture } label: {
-                        Label("Aufgabe hinzufügen", systemImage: "plus")
-                            .font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.blue)
-                            .padding(.horizontal, 8).frame(height: 32)
-                    }.buttonStyle(RowStyle())
                 }
+                addRow("Aufgabe hinzufügen") { sheet = .capture }
             }
             let done = store.entries.filter { isDate($0.completed, today) }.sorted(by: ordered)
             if !done.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Button { showCompleted.toggle() } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: showCompleted ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
-                            Text("\(done.count) heute erledigt").font(.system(size: 12, weight: .medium))
+                            Image(systemName: showCompleted ? "chevron.down" : "chevron.right").font(.system(size: TextSize.micro, weight: .semibold))
+                            Text("\(done.count) heute erledigt").font(.system(size: TextSize.small, weight: .medium))
                         }.foregroundStyle(Tone.muted).padding(.horizontal, 8).frame(height: 32)
                     }.buttonStyle(RowStyle())
                     if showCompleted { entryList(done) }
@@ -786,20 +778,24 @@ struct PlannerView: View {
             if !torn {
                 Button { tearOff() } label: { Label("Tag abreißen", systemImage: "scissors") }
                     .buttonStyle(ActionStyle(primary: true))
-                    .help("Heutiges Blatt abreißen und das Blatt für morgen zeigen")
+                    .disabled(tearing || revealing)
+                    .help("Heutiges Blatt abreißen und das Blatt für morgen zeigen · ⇧⌘D")
             }
         }
         .padding(.top, 8)
     }
 
     private func tearOff() {
+        guard !torn, !tearing, !revealing else { return }
         let day = today.timeIntervalSinceReferenceDate
         guard !reduceMotion else {
             withAnimation(.easeInOut(duration: 0.2)) { tornDay = day }
             return
         }
-        withAnimation(.easeIn(duration: 0.34)) { tearing = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+        // Eine Feder statt einer Zeitkette: unterbrechbar und ohne feste Wartezeiten.
+        withAnimation(.spring(duration: 0.35, bounce: 0)) {
+            tearing = true
+        } completion: {
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) {
@@ -807,7 +803,8 @@ struct PlannerView: View {
                 tearing = false
                 revealing = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+            // Erst im nächsten Durchlauf einblenden, damit das neue Blatt bei Deckkraft 0 beginnt.
+            DispatchQueue.main.async {
                 withAnimation(.easeOut(duration: 0.24)) { revealing = false }
             }
         }
@@ -817,40 +814,114 @@ struct PlannerView: View {
         withAnimation(.easeOut(duration: 0.2)) { tornDay = 0 }
     }
 
+    /// Der eine Zustand des Quellenchecks, abgeleitet aus Tagescheck, Einzelquellen und laufendem Scan.
+    private enum SourceHeadline {
+        case noSources, running, failed, problems, paused(String), unchecked, checked(Date)
+
+        /// Nach einem Fehler heißt die Aktion „Erneut prüfen“, sonst „Jetzt prüfen“.
+        var isRetry: Bool {
+            switch self {
+            case .failed, .problems: true
+            default: false
+            }
+        }
+    }
+
     private var sourceOverview: some View {
         let daily = store.dailyCheck
         let checks = store.sourceChecks.filter { $0.state != .paused || $0.id == SourceKind.portalMail.rawValue }
-        let old = daily.lastRun.map { !calendar.isDate($0, inSameDayAs: now) } ?? false
-        let knownErrors = Set(daily.errors + checks.flatMap(\.errors))
-        let manualErrors = (store.lastSourceScan?.errors ?? []).filter { !knownErrors.contains($0) }
-        return VStack(alignment: .leading, spacing: 8) {
+        let running = store.scanning
+        let checkedToday = store.lastCheckToday
+        // Während eines Laufs gelten die alten Fehler nicht mehr als aktuell und werden ausgeblendet.
+        var seen = Set<String>()
+        let errors = running ? [] : (daily.errors + checks.flatMap(\.errors) + (store.lastSourceScan?.errors ?? []))
+            .filter { seen.insert($0).inserted }
+        let headline: SourceHeadline = {
+            if !store.data.hasSources { return .noSources }
+            if running { return .running }
+            if daily.state == .failed { return .failed }
+            if !errors.isEmpty { return .problems }
+            if daily.state == .paused { return .paused(daily.detail ?? "Tagescheck pausiert") }
+            if let checkedToday { return .checked(checkedToday) }
+            return .unchecked
+        }()
+        let offerRun: Bool = switch headline {
+        case .failed, .problems, .unchecked: true
+        default: false
+        }
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Quellenstatus").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Quellen & Check") { navigate(.sources) }.buttonStyle(ActionStyle(compact: true))
             }
-            if !store.data.hasSources {
-                Label("Keine Quellen verbunden", systemImage: "tray")
-                    .foregroundStyle(Tone.ochre)
-            }
-            sourceStatus(daily, stale: old)
-            ForEach(checks.filter { $0.state == .failed }) { check in
-                sourceStatus(check, stale: false)
-            }
-            ForEach(Array(manualErrors.enumerated()), id: \.offset) { _, message in
-                Text(message).foregroundStyle(Tone.rust)
-            }
-            DisclosureGroup("Einzelne Quellen", isExpanded: $showSourceDetails) {
-                ForEach(checks.filter { $0.state != .failed }) { check in
-                    sourceStatus(check, stale: check.lastRun.map { !calendar.isDate($0, inSameDayAs: now) } ?? false)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                switch headline {
+                case .running:
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    Text("Takt prüft gerade deine Quellen …").fontWeight(.semibold)
+                case .noSources:
+                    Label("Keine Quellen verbunden", systemImage: "tray").fontWeight(.semibold).foregroundStyle(Tone.ochre)
+                case .failed:
+                    Label("Tagescheck fehlgeschlagen", systemImage: "exclamationmark.triangle").fontWeight(.semibold).foregroundStyle(Tone.rust)
+                case .problems:
+                    Label("Check mit Problemen beendet", systemImage: "exclamationmark.triangle").fontWeight(.semibold).foregroundStyle(Tone.rust)
+                case .paused(let reason):
+                    Label(reason, systemImage: "pause.circle").fontWeight(.semibold).foregroundStyle(Tone.muted)
+                case .unchecked:
+                    Label("Heute noch nicht geprüft", systemImage: "clock").fontWeight(.semibold)
+                case .checked(let date):
+                    Label("Heute um \(displayDate(date, "HH:mm")) geprüft", systemImage: "checkmark.circle").fontWeight(.semibold).foregroundStyle(Tone.pine)
                 }
+            }
+            .accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 3) {
+                if let last = [daily.lastRun, store.lastSourceScan?.date].compactMap({ $0 }).max(),
+                   checkedToday == nil || running {
+                    Text("\(running ? "Vorheriger Lauf" : "Letzter Lauf"): \(displayDate(last, "dd.MM. 'um' HH:mm"))")
+                }
+                if store.data.hasSources && !running {
+                    Text(activeProposals.isEmpty ? "Keine offenen Vorschläge"
+                         : activeProposals.count == 1 ? "1 Vorschlag wartet auf deine Prüfung"
+                         : "\(activeProposals.count) Vorschläge warten auf deine Prüfung")
+                }
+            }
+            .font(.system(size: TextSize.small)).foregroundStyle(Tone.muted)
+            ForEach(errors, id: \.self) { message in
+                Text(message).font(.system(size: TextSize.small)).foregroundStyle(Tone.rust)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                if offerRun {
+                    Button(headline.isRetry ? "Erneut prüfen" : "Jetzt prüfen") { store.scan() }
+                        .buttonStyle(ActionStyle(primary: true, compact: true))
+                        .help("Quellen jetzt prüfen · ⌘R")
+                }
+                if store.data.hasSources {
+                    Button(errors.isEmpty ? "Quellen & Check" : "Quellen & Check öffnen") { navigate(.sources) }
+                        .buttonStyle(ActionStyle(compact: true))
+                } else {
+                    Button("Quellen einrichten") { navigate(.sources) }
+                        .buttonStyle(ActionStyle(primary: true, compact: true))
+                }
+            }
+            .padding(.top, 2)
+            if store.data.hasSources {
+                DisclosureGroup("Einzelne Quellen", isExpanded: $showSourceDetails) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(checks) { check in
+                            sourceStatus(check, stale: check.lastRun.map { !calendar.isDate($0, inSameDayAs: now) } ?? false)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.system(size: TextSize.small))
             }
             if store.notificationStatus.isError {
                 Label(store.notificationStatus.message, systemImage: "bell.slash").foregroundStyle(Tone.rust)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 4))
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.small))
     }
 
     private func sourceStatus(_ check: SourceCheck, stale: Bool) -> some View {
@@ -860,12 +931,15 @@ struct PlannerView: View {
             if let date = check.lastRun {
                 Text("Letzter Lauf: \(displayDate(date, "dd.MM. 'um' HH:mm"))").foregroundStyle(Tone.muted)
             }
-            if let detail = check.detail { Text(detail).foregroundStyle(Tone.muted) }
-            ForEach(Array(check.errors.enumerated()), id: \.offset) { _, message in
-                Text(message).foregroundStyle(Tone.rust)
+            // Fehler sind nur aussagekräftig, solange kein neuer Lauf unterwegs ist.
+            if check.state == .failed {
+                ForEach(Array(check.errors.enumerated()), id: \.offset) { _, message in
+                    Text(message).foregroundStyle(Tone.rust)
+                }
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: TextSize.small))
+        .accessibilityElement(children: .combine)
     }
 
     private func entryList(_ entries: [Entry]) -> some View {
@@ -882,7 +956,7 @@ struct PlannerView: View {
         HStack(spacing: 9) {
             Button { toggleComplete(entry) } label: {
                 Image(systemName: entry.completed != nil ? "checkmark.circle.fill" : entry.kind.symbol)
-                    .font(.system(size: 16, weight: .regular))
+                    .font(.system(size: TextSize.heading, weight: .regular))
                     .foregroundStyle(entry.completed != nil ? Tone.pine : entry.priority == .high ? Tone.rust : Tone.muted)
                     .frame(width: 29, height: 37)
             }
@@ -892,7 +966,7 @@ struct PlannerView: View {
                 sheet = .entry(entry, nil)
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(entry.title).font(.system(size: 13, weight: .medium))
+                    Text(entry.title).font(.system(size: TextSize.body, weight: .medium))
                         .strikethrough(entry.completed != nil).foregroundStyle(entry.completed != nil ? Tone.muted : Tone.ink)
                         .multilineTextAlignment(.leading).lineLimit(2)
                     HStack(spacing: 8) {
@@ -923,7 +997,7 @@ struct PlannerView: View {
                         } else if entry.detail?.pending.isEmpty == false {
                             Label("Offene Rückfrage", systemImage: "questionmark.circle").foregroundStyle(Tone.blue)
                         }
-                    }.font(.system(size: 11)).foregroundStyle(Tone.muted).lineLimit(1)
+                    }.font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 10)
@@ -999,12 +1073,6 @@ struct PlannerView: View {
 
     private func navigate(_ next: Destination, settings: SettingsSection? = nil) {
         filter = ""
-        switch next {
-        case .today, .inbox, .upcoming, .project, .filtered:
-            lastTaskDestination = next
-        default:
-            break
-        }
         if let settings {
             settingsSection = settings
         } else if next == .sources && destination != .sources {
@@ -1096,11 +1164,20 @@ struct PlannerView: View {
         }
     }
 
+    /// Die eine Form für „hinzufügen“ auf einem Blatt: Plus, blaue Beschriftung, Zeilenhöhe.
+    private func addRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: "plus")
+                .font(.system(size: TextSize.small, weight: .medium)).foregroundStyle(Tone.blue)
+                .padding(.horizontal, 8).frame(height: 32)
+        }.buttonStyle(RowStyle())
+    }
+
     private func sectionTitle(_ title: String, count: Int? = nil, color: Color = Tone.ink) -> some View {
         HStack(spacing: 7) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(color).accessibilityAddTraits(.isHeader)
+            Text(title).font(.system(size: TextSize.heading, weight: .semibold)).foregroundStyle(color).accessibilityAddTraits(.isHeader)
             if let count, count > 0 {
-                Text(count, format: .number).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Tone.muted)
+                Text(count, format: .number).font(.system(size: TextSize.caption, weight: .medium)).monospacedDigit().foregroundStyle(Tone.muted)
             }
             Spacer(minLength: 0)
         }
@@ -1110,15 +1187,15 @@ struct PlannerView: View {
     @ViewBuilder private func empty(_ title: String, message: String, action: String? = nil,
                                     perform: (() -> Void)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(title).font(.system(size: TextSize.heading, weight: .semibold))
             Text(message).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
             if let action, let perform {
-                Button(action, action: perform).buttonStyle(ActionStyle(compact: true)).padding(.top, 4)
+                addRow(action, action: perform).padding(.leading, -8)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 4))
+        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.small))
     }
 }
 
@@ -1133,24 +1210,24 @@ extension PlannerView {
             nextSheet(next)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Diese Woche").font(.system(size: 14, weight: .semibold)).foregroundStyle(fg)
+                    Text("Diese Woche").font(.system(size: TextSize.heading, weight: .semibold)).foregroundStyle(fg)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button { pickDay(today) } label: {
-                        Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold))
+                        Image(systemName: "arrow.up.right").font(.system(size: TextSize.micro, weight: .semibold))
                             .foregroundStyle(fg).frame(width: 26, height: 24)
                     }.buttonStyle(RowStyle(onBacking: !inline)).help("Kalender öffnen").accessibilityLabel("Kalender öffnen")
                 }
                 weekStrip
             }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Vorschläge").font(.system(size: 14, weight: .semibold)).foregroundStyle(fg)
+                Text("Vorschläge").font(.system(size: TextSize.heading, weight: .semibold)).foregroundStyle(fg)
                     .accessibilityAddTraits(.isHeader)
                 if let first = activeProposals.first {
                     Button { sheet = .entry(first.entry, first) } label: {
                         PaperSheet(stacked: activeProposals.count > 1) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(first.entry.title).font(.system(size: 14, weight: .semibold)).lineLimit(3)
+                                Text(first.entry.title).font(.system(size: TextSize.heading, weight: .semibold)).lineLimit(3)
                                     .multilineTextAlignment(.leading).foregroundStyle(Tone.ink)
                                     .fixedSize(horizontal: false, vertical: true)
                                 HStack(alignment: .firstTextBaseline) {
@@ -1159,7 +1236,7 @@ extension PlannerView {
                                     Spacer(minLength: 6)
                                     Text("Prüfen").fontWeight(.semibold).foregroundStyle(Tone.blue)
                                 }
-                                .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                             }
                             .padding(14)
                         }
@@ -1171,12 +1248,12 @@ extension PlannerView {
                     Button { navigate(.proposals) } label: {
                         HStack(spacing: 5) {
                             Text("Alle \(activeProposals.count) Vorschläge")
-                            Image(systemName: "arrow.right").font(.system(size: 9, weight: .semibold))
-                        }.foregroundStyle(fg).font(.system(size: 12, weight: .semibold))
+                            Image(systemName: "arrow.right").font(.system(size: TextSize.micro, weight: .semibold))
+                        }.foregroundStyle(fg).font(.system(size: TextSize.small, weight: .semibold))
                     }.buttonStyle(.plain).padding(.top, 6)
                 } else {
                     Text(store.data.hasSources ? "Keine offenen Vorschläge" : "Verbinde Mail, einen Ordner oder ein Projekt für deinen täglichen Check.")
-                        .font(.system(size: 12)).foregroundStyle(sub).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: TextSize.small)).foregroundStyle(sub).fixedSize(horizontal: false, vertical: true)
                     Button(store.data.hasSources ? "Check ansehen" : "Quellen einrichten") { navigate(.sources) }
                         .buttonStyle(ActionStyle(compact: true, onBacking: !inline))
                 }
@@ -1203,9 +1280,9 @@ extension PlannerView {
                     Text(displayDate(day, "d")).font(Print.dayNumber(58)).tracking(-1)
                         .foregroundStyle(sunday ? Tone.red : Tone.ink)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(displayDate(day, "EEEE")).font(.system(size: 15, weight: .bold))
+                        Text(displayDate(day, "EEEE")).font(.system(size: TextSize.heading, weight: .bold))
                             .foregroundStyle(sunday ? Tone.red : Tone.ink)
-                        Text(summary).font(.system(size: 11)).foregroundStyle(Tone.muted)
+                        Text(summary).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                     }.padding(.bottom, 8)
                     Spacer(minLength: 0)
                 }
@@ -1231,7 +1308,7 @@ extension PlannerView {
                 Button { pickDay(date) } label: {
                     VStack(spacing: 3) {
                         Text(displayDate(date, "EE").replacingOccurrences(of: ".", with: ""))
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: TextSize.micro, weight: .semibold))
                             .foregroundStyle(active ? Tone.canvas : sunday ? Tone.red : Tone.muted)
                         Text(displayDate(date, "d"))
                             .font(Print.dayNumber(22)).monospacedDigit()
@@ -1240,7 +1317,7 @@ extension PlannerView {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 58)
-                    .background(active ? Tone.ink : Tone.canvas, in: RoundedRectangle(cornerRadius: 3))
+                    .background(active ? Tone.ink : Tone.canvas, in: RoundedRectangle(cornerRadius: Radius.small))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1262,16 +1339,16 @@ extension PlannerView {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(entry.timed ? displayDate(occurrence.start, "HH:mm", timeZone: cal.timeZone) : "ganzt.")
-                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .font(.system(size: TextSize.body, weight: .semibold)).monospacedDigit()
                     .frame(width: 46, alignment: .leading)
                 RoundedRectangle(cornerRadius: 1.5).fill(ink).frame(width: 8, height: 8)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                    Text(entry.title).font(.system(size: TextSize.body, weight: .semibold)).lineLimit(2)
                     Text([entry.timed ? "bis \(displayDate(occurrence.end, "HH:mm", timeZone: cal.timeZone))" : "Ganztägig", project?.name ?? layer?.name]
                         .compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 11)).foregroundStyle(Tone.muted).lineLimit(1)
+                        .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }

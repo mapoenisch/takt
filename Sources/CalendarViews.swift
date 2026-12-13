@@ -100,10 +100,10 @@ struct CalendarWorkspaceView: View {
                 navButton("chevron.right", label: "Nächster Zeitraum") { move(1, period: period) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(periodTitle(period)).font(.system(size: 23, weight: .semibold)).tracking(-0.55)
+                Text(periodTitle(period)).font(.system(size: TextSize.display, weight: .semibold)).tracking(-0.55)
                     .lineLimit(1).minimumScaleFactor(0.65).accessibilityAddTraits(.isHeader)
                 if let subtitle = periodSubtitle(period) {
-                    Text(subtitle).font(.system(size: 11, weight: .medium)).foregroundStyle(Tone.muted)
+                    Text(subtitle).font(.system(size: TextSize.caption, weight: .medium)).foregroundStyle(Tone.muted)
                         .lineLimit(1)
                 }
             }
@@ -166,7 +166,7 @@ struct CalendarWorkspaceView: View {
                         .accessibilityLabel("Personenfilter entfernen")
                     Spacer()
                 }
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: TextSize.small, weight: .medium))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(Tone.wash)
@@ -192,7 +192,7 @@ struct CalendarWorkspaceView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(spacing: 7) {
                     HStack(spacing: 5) {
-                        Text(calendarDate(month, "MMMM yyyy", calendar: calendar)).font(.system(size: 13, weight: .semibold))
+                        Text(calendarDate(month, "MMMM yyyy", calendar: calendar)).font(.system(size: TextSize.body, weight: .semibold))
                             .lineLimit(1).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 0)
                         navButton("chevron.left", label: "Vorheriger Monat in der Datumsauswahl") { changeMiniMonth(-1) }
@@ -206,7 +206,7 @@ struct CalendarWorkspaceView: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text("Kalender").font(.system(size: 12, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                        Text("Kalender").font(.system(size: TextSize.small, weight: .semibold)).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button {
                             showSidebar = false
@@ -227,7 +227,7 @@ struct CalendarWorkspaceView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .toggleStyle(.checkbox)
-                        .font(.system(size: 12))
+                        .font(.system(size: TextSize.small))
                         .padding(.vertical, 2)
                     }
                 }
@@ -249,7 +249,7 @@ struct CalendarWorkspaceView: View {
     private var peoplePicker: some View {
         let results = people.filter { peopleQuery.isEmpty || $0.localizedStandardContains(peopleQuery) }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Personen suchen").font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text("Personen suchen").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
             TextField("Name oder E-Mail", text: $peopleQuery)
                 .textFieldStyle(.roundedBorder)
             if people.isEmpty {
@@ -281,7 +281,7 @@ struct CalendarWorkspaceView: View {
                 .buttonStyle(ActionStyle(compact: true))
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: TextSize.small))
         .padding(14).frame(width: 270)
         .background(Tone.panel)
     }
@@ -303,7 +303,7 @@ struct CalendarWorkspaceView: View {
                             setMode(.month)
                         } label: {
                             Text(calendarDate(month, "MMMM", calendar: calendar))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: TextSize.heading, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, 3)
                                 .padding(.horizontal, 4)
@@ -314,8 +314,8 @@ struct CalendarWorkspaceView: View {
                                           showWeekNumbers: preferences.showWeekNumbers, markedDates: marks, select: openDay)
                     }
                     .padding(10)
-                    .background(Tone.raised, in: RoundedRectangle(cornerRadius: 9))
-                    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tone.line).allowsHitTesting(false) }
+                    .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.card))
+                    .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Tone.line).allowsHitTesting(false) }
                 }
             }
             .padding(17)
@@ -330,7 +330,7 @@ struct CalendarWorkspaceView: View {
         return ScrollView {
             if days.isEmpty {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("Keine Einträge im Zeitraum").font(.system(size: 19, weight: .semibold))
+                    Text("Keine Einträge im Zeitraum").font(.system(size: TextSize.title, weight: .semibold))
                     Button("Termin hinzufügen") { create(selection, false) }.buttonStyle(ActionStyle(compact: true))
                 }
                 .padding(25).frame(maxWidth: .infinity, alignment: .leading)
@@ -340,7 +340,7 @@ struct CalendarWorkspaceView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Button { openDay(day) } label: {
                                 Text(calendarDate(day, "EEEE, d. MMMM", calendar: calendar))
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: TextSize.heading, weight: .semibold))
                                     .foregroundStyle(calendar.isDateInToday(day) ? Tone.blue : Tone.ink)
                                     .padding(.horizontal, 7).padding(.vertical, 6)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -364,16 +364,16 @@ struct CalendarWorkspaceView: View {
     private func agendaRow(_ occurrence: CalendarOccurrence, day: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
             Text(occurrence.isTimed ? calendarTimeRange(occurrence, day: day, calendar: calendar) : occurrence.isDeadline ? "Frist" : "Ganztägig")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(.system(size: TextSize.caption, weight: .medium, design: .monospaced))
                 .foregroundStyle(Tone.muted)
                 .frame(width: 104, alignment: .leading)
             Circle().fill(appearance.color(occurrence.entry)).frame(width: 7, height: 7)
                 .accessibilityHidden(true)
             Image(systemName: occurrence.entry.kind.symbol).foregroundStyle(Tone.muted).accessibilityHidden(true)
             Text(occurrence.entry.title)
-                .font(.system(size: 13, weight: .semibold)).strikethrough(occurrence.entry.completed != nil)
+                .font(.system(size: TextSize.body, weight: .semibold)).strikethrough(occurrence.entry.completed != nil)
             if let place = occurrence.entry.eventPlace, !place.isEmpty {
-                Text(place).font(.system(size: 12)).foregroundStyle(Tone.muted).lineLimit(1)
+                Text(place).font(.system(size: TextSize.small)).foregroundStyle(Tone.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -498,7 +498,7 @@ private struct CalendarEntryAppearance {
 
 private func navButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-        Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+        Image(systemName: symbol).font(.system(size: TextSize.caption, weight: .semibold))
             .frame(width: 24, height: 25)
     }
     .buttonStyle(RowStyle())
@@ -564,17 +564,17 @@ private struct CalendarMiniMonth: View {
                             count: (weeks.first?.count ?? 7) + (showWeekNumbers ? 1 : 0))
         LazyVGrid(columns: columns, spacing: 2) {
             if showWeekNumbers {
-                Text("KW").font(.system(size: 8, weight: .semibold)).foregroundStyle(Tone.muted)
+                Text("KW").font(.system(size: TextSize.micro, weight: .semibold)).foregroundStyle(Tone.muted)
                     .accessibilityLabel("Kalenderwoche")
             }
             ForEach(weeks.first ?? [], id: \.self) { date in
                 Text(calendarDate(date, "EE", calendar: calendar).prefix(2))
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(Tone.muted)
+                    .font(.system(size: TextSize.micro, weight: .semibold)).foregroundStyle(Tone.muted)
             }
             ForEach(weeks, id: \.self) { week in
                 if showWeekNumbers, let first = week.first {
                     Text("\(calendar.component(.weekOfYear, from: first))")
-                        .font(.system(size: 9).monospacedDigit()).foregroundStyle(Tone.muted)
+                        .font(.system(size: TextSize.micro).monospacedDigit()).foregroundStyle(Tone.muted)
                 }
                 ForEach(week, id: \.self) { date in
                     dayButton(date)
@@ -589,12 +589,12 @@ private struct CalendarMiniMonth: View {
         let inMonth = calendar.isDate(date, equalTo: month, toGranularity: .month)
         return Button { select(date) } label: {
             Text(calendarDate(date, "d", calendar: calendar))
-                .font(.system(size: 10, weight: selected || today ? .semibold : .regular).monospacedDigit())
+                .font(.system(size: TextSize.micro, weight: selected || today ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(selected ? Tone.canvas : !inMonth ? Tone.muted
                                  : calendar.component(.weekday, from: date) == 1 ? Tone.red
                                  : today ? Tone.blue : Tone.ink)
                 .frame(maxWidth: .infinity, minHeight: 22)
-                .background(selected ? Tone.ink : today ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: 3))
+                .background(selected ? Tone.ink : today ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: Radius.small))
                 .overlay(alignment: .bottom) {
                     if markedDates.contains(date) {
                         Rectangle().fill(selected ? Tone.canvas : Tone.ink).frame(width: 6, height: 1.5).padding(.bottom, 1)
@@ -690,7 +690,7 @@ private struct CalendarTimeGrid: View {
     private func dayHeaders(columnWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
             Text("UTC\(utcOffset)")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: TextSize.micro, weight: .medium, design: .monospaced))
                 .foregroundStyle(Tone.muted)
                 .frame(width: gutter, height: 55, alignment: .center)
                 .help(calendar.timeZone.identifier)
@@ -705,13 +705,13 @@ private struct CalendarTimeGrid: View {
                             .font(Print.dayNumber(30).monospacedDigit())
                             .foregroundStyle(today ? Tone.canvas : sunday ? Tone.red : selected ? Tone.blue : Tone.ink)
                             .frame(minWidth: 34, minHeight: 40)
-                            .background(today ? Tone.ink : .clear, in: RoundedRectangle(cornerRadius: 3))
+                            .background(today ? Tone.ink : .clear, in: RoundedRectangle(cornerRadius: Radius.small))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(calendarDate(date, dates.count == 1 ? "EEEE" : "EE", calendar: calendar))
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: TextSize.caption, weight: .semibold))
                                 .foregroundStyle(sunday ? Tone.red : today ? Tone.ink : Tone.muted)
                             if let alternate = calendarAlternateDate(date, preferences: preferences, compact: true) {
-                                Text(alternate).font(.system(size: 9)).foregroundStyle(Tone.muted)
+                                Text(alternate).font(.system(size: TextSize.micro)).foregroundStyle(Tone.muted)
                             }
                         }
                         .lineLimit(1)
@@ -745,7 +745,7 @@ private struct CalendarTimeGrid: View {
         let height = max(31, CGFloat(visibleRows + (hasOverflow ? 1 : 0)) * allDayRowHeight + 8)
         return HStack(spacing: 0) {
             Text("Ganztägig")
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: TextSize.micro, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(Tone.muted)
                 .frame(width: gutter, height: height, alignment: .top)
@@ -788,7 +788,7 @@ private struct CalendarTimeGrid: View {
         VStack(spacing: 0) {
             ForEach(0..<24, id: \.self) { hour in
                 Text(String(format: "%02d:00", hour))
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .font(.system(size: TextSize.micro, weight: .medium, design: .monospaced))
                     .foregroundStyle(Tone.muted)
                     .padding(.trailing, 13)
                     .frame(width: gutter, height: hourHeight, alignment: .topTrailing)
@@ -912,7 +912,7 @@ private struct CalendarMonthGrid: View {
                     .frame(width: width)
             }
         }
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: TextSize.caption, weight: .semibold))
         .foregroundStyle(Tone.muted)
         .frame(height: 29)
         .background(Tone.panel)
@@ -929,7 +929,7 @@ private struct CalendarMonthGrid: View {
             if preferences.showWeekNumbers, let first = dates.first {
                 let week = calendar.component(.weekOfYear, from: first)
                 Text("\(week)")
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .font(.system(size: TextSize.micro, weight: .medium).monospacedDigit())
                     .foregroundStyle(Tone.muted)
                     .frame(width: weekNumberWidth, height: height - 11, alignment: .top)
                     .padding(.top, 11)
@@ -974,7 +974,7 @@ private struct CalendarMonthGrid: View {
                                          : calendar.component(.weekday, from: date) == 1 ? Tone.red
                                          : selected ? Tone.blue : Tone.ink)
                         .frame(minWidth: 24, minHeight: 24)
-                        .background(today ? Tone.ink : selected ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: 3))
+                        .background(today ? Tone.ink : selected ? Tone.wash : .clear, in: RoundedRectangle(cornerRadius: Radius.small))
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityLabel(calendarDate(date, "EEEE, d. MMMM yyyy", calendar: calendar))
@@ -982,7 +982,7 @@ private struct CalendarMonthGrid: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 if let alternate = calendarAlternateDate(date, preferences: preferences, compact: true) {
                     Text(alternate)
-                        .font(.system(size: 9)).foregroundStyle(Tone.muted).lineLimit(1)
+                        .font(.system(size: TextSize.micro)).foregroundStyle(Tone.muted).lineLimit(1)
                 }
             }
             .padding(.leading, 4)
@@ -1070,14 +1070,14 @@ private struct CalendarEventChip: View {
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
+            .background(accent.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.small))
         case .timed(let height):
             HStack(spacing: 0) {
                 Rectangle().fill(accent.opacity(entry.event?.status == .tentative ? 0.55 : 1)).frame(width: 3)
                 VStack(alignment: .leading, spacing: 2) {
                     if occurrence.isDeadline, let time {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(time).font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                            Text(time).font(.system(size: TextSize.micro, weight: .semibold)).lineLimit(1)
                             title
                         }
                     } else {
@@ -1087,11 +1087,11 @@ private struct CalendarEventChip: View {
                         }
                     }
                     if !occurrence.isDeadline, height >= 36, let time {
-                        Text(time).font(.system(size: 9, weight: .medium).monospacedDigit())
+                        Text(time).font(.system(size: TextSize.micro, weight: .medium).monospacedDigit())
                             .foregroundStyle(Tone.muted).lineLimit(1)
                     }
                     if height >= 52, let place = entry.eventPlace, !place.isEmpty {
-                        Text(place).font(.system(size: 9)).foregroundStyle(Tone.muted).lineLimit(1)
+                        Text(place).font(.system(size: TextSize.micro)).foregroundStyle(Tone.muted).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 4)
@@ -1099,12 +1099,12 @@ private struct CalendarEventChip: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height >= 28 ? .topLeading : .leading)
             }
             .background(accent.opacity(0.16))
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.small))
         case .line:
             HStack(spacing: 4) {
                 Circle().fill(accent).frame(width: 5, height: 5).accessibilityHidden(true)
                 if let time {
-                    Text(time).font(.system(size: 9, weight: .medium).monospacedDigit()).foregroundStyle(Tone.muted)
+                    Text(time).font(.system(size: TextSize.micro, weight: .medium).monospacedDigit()).foregroundStyle(Tone.muted)
                 }
                 title
             }
@@ -1114,14 +1114,14 @@ private struct CalendarEventChip: View {
 
     private var title: some View {
         Text(entry.title)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: TextSize.micro, weight: .semibold))
             .strikethrough(entry.completed != nil || entry.event?.status == .declined)
             .lineLimit(1)
     }
 
     private var taskIcon: some View {
         Image(systemName: entry.completed != nil ? "checkmark.circle" : occurrence.isDeadline ? "flag" : "clock")
-            .font(.system(size: 9, weight: .medium))
+            .font(.system(size: TextSize.micro, weight: .medium))
             .foregroundStyle(accent)
             .accessibilityHidden(true)
     }
@@ -1137,7 +1137,7 @@ private struct CalendarOverflow: View {
     var body: some View {
         Button { presented.toggle() } label: {
             Text("+\(hidden.count) weitere")
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Tone.blue)
+                .font(.system(size: TextSize.micro, weight: .semibold)).foregroundStyle(Tone.blue)
                 .lineLimit(1)
                 .padding(.horizontal, 4)
         }
@@ -1146,7 +1146,7 @@ private struct CalendarOverflow: View {
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 7) {
                 Text(calendarDate(date, "EEEE, d. MMMM", calendar: calendar))
-                    .font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    .font(.system(size: TextSize.body, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(hidden) { occurrence in
@@ -1159,8 +1159,8 @@ private struct CalendarOverflow: View {
                                     Circle().fill(appearance.color(occurrence.entry)).frame(width: 6, height: 6)
                                         .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(occurrence.entry.title).font(.system(size: 11, weight: .semibold))
-                                        Text(time).font(.system(size: 10)).foregroundStyle(Tone.muted)
+                                        Text(occurrence.entry.title).font(.system(size: TextSize.caption, weight: .semibold))
+                                        Text(time).font(.system(size: TextSize.micro)).foregroundStyle(Tone.muted)
                                     }
                                     Spacer(minLength: 0)
                                 }

@@ -26,6 +26,16 @@ Rot steht immer zusammen mit Text oder Position, nie als einziges Signal. Projek
 
 SF Pro für alles. Nur Tageszahlen nutzen die schmale Variante (`Print.dayNumber`, `.width(.compressed)`, fett): 150 pt im Tageskopf (104 pt bei schmalem Fenster), 58 pt im nächsten Blatt, 30 pt in Kalender-Tagesköpfen, 18–22 pt in Wochenstreifen und Monatszellen. Uhrzeiten mit Tabellenziffern.
 
+Alle übrigen Größen kommen aus `TextSize` (`Sources/Theme.swift`): micro 10, caption 11, small 12, body 13, heading 15, title 20, display 24, page 28, hero 43. Kleiner als 10 pt wird nichts gesetzt.
+
+## Radien
+
+`Radius.small` 4 (Etiketten, Felder auf dem Blatt, Tageskästchen), `Radius.control` 5 (Knöpfe, Zeilen, Suchfeld), `Radius.card` 9 (Karten, Canvas-Knoten). Blattkanten bleiben 4/2.
+
+## Bewegung
+
+Eigene Knöpfe antworten beim Drücken mit 0,97-facher Größe und dunklerer Fläche (120 ms ease-out), Zeilen zeigen gedrückt ihre Auswahlfarbe. Das Abreißen läuft als Feder (350 ms, ohne Nachschwingen), kippt 12° und fällt um gut ein Drittel der Fensterhöhe; während der Bewegung ist „Tag abreißen“ gesperrt.
+
 ## Bausteine
 
 - `PaperSheet`: Blatt mit Abrisskante, Eckenradius 4/2 pt, weicher Schatten, optional gestapelte Kanten darunter. Jede Hauptansicht liegt über `onSheet` als Blatt auf der Rückwand.
@@ -39,8 +49,12 @@ SF Pro für alles. Nur Tageszahlen nutzen die schmale Variante (`Print.dayNumber
 - **Rechte Spalte** auf der Rückwand (ab 860 pt Breite): nächstes Blatt mit Tageszahl, Wochenstreifen aus kleinen Blättern (aktiver Tag schwarz), oberster Vorschlag als kleines Blatt mit Zähler. Schmal wandert sie als Feld ans Blattende.
 - **Kalender**: Tagesköpfe mit schmalen Tageszahlen, heute als schwarzes Feld, Sonntag rot.
 - **Vorschläge**: jeder Vorschlag ein eigenes Blatt; die Quelle steht unter einer Linie auf demselben Blatt.
-- **Seitenleiste** auf der Rückwand: weiße Schrift, Auswahl in tieferem Kobalt, Projektsymbole auf kleinen Papieretiketten.
+- **Seitenleiste** auf der Rückwand: native `NavigationSplitView`-Seitenleiste (Pfeiltasten, ein- und ausblendbar mit ⌃⌘S), weiße Schrift, Auswahl in tieferem Kobalt, Projektsymbole auf kleinen Papieretiketten. Sie ist die einzige Navigation; „Kalender“ ist ein Ziel wie die anderen.
+- **Quellenstatus** zeigt genau einen Zustand (prüft gerade, fehlgeschlagen, mit Problemen, pausiert, heute ungeprüft, heute geprüft). Während eines Laufs werden alte Fehler ausgeblendet; nach Fehlern stehen „Erneut prüfen“ und „Quellen & Check öffnen“ direkt darunter.
+- **Hinzufügen** sieht auf jedem Blatt gleich aus: Plus, blaue Beschriftung, Zeilenhöhe (`addRow`). Nur die Werkzeugleiste hat den hervorgehobenen Knopf „+ Aufgabe“.
 
 ## Bedienung
 
 macOS-Steuerelemente für Datumsauswahl und Formulare bleiben nativ. Symbole sind beschriftet, Tageszahlen haben vollständige VoiceOver-Labels.
+
+Menüleiste: Ablage (⌘N, ⇧⌘N, Projekt), Bearbeiten (⌘Z/⇧⌘Z für Planänderungen, ⌘F Suche), Gehe zu (⌘1–⌘8), Tag (⇧⌘D abreißen oder zurückholen, ⌘R Quellen prüfen), Hilfe (⇧⌘K Kurzbefehle, Beispielansicht), Darstellung (⌃⌘S Seitenleiste), ⌘, öffnet Quellen & Check. Rückgängig betrifft nur Einträge, Projekte, Vorschläge, Ziele und Canvas-Positionen, nie Scan-Ergebnisse oder Einstellungen.

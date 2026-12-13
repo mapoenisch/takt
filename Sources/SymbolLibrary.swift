@@ -75,7 +75,7 @@ struct SymbolLibrary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Symbolbibliothek").font(.system(size: 16, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text("Symbolbibliothek").font(.system(size: TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Standardsymbol") { choose(nil) }.buttonStyle(ActionStyle(compact: true))
             }
@@ -84,7 +84,7 @@ struct SymbolLibrary: View {
                 ForEach(Group.allCases, id: \.self) { category in
                     Button { group = category } label: {
                         Text(category.rawValue)
-                            .font(.system(size: 11, weight: group == category ? .semibold : .medium))
+                            .font(.system(size: TextSize.caption, weight: group == category ? .semibold : .medium))
                             .foregroundStyle(group == category ? Tone.blue : Tone.muted)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, minHeight: 26)
@@ -101,7 +101,7 @@ struct SymbolLibrary: View {
                         ForEach(matches) { icon in
                             let active = (selected ?? defaultSymbol) == icon.id
                             Button { choose(icon.id) } label: {
-                                Image(systemName: icon.id).font(.system(size: 18, weight: .medium))
+                                Image(systemName: icon.id).font(.system(size: TextSize.title, weight: .medium))
                                     .foregroundStyle(active ? Tone.project(color) : Tone.ink)
                                     .frame(maxWidth: .infinity, minHeight: 34)
                             }.buttonStyle(RowStyle(selected: active)).help(icon.title)

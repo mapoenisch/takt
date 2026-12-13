@@ -36,9 +36,9 @@ struct GoalCanvasView: View {
             legend
         }
         .background(Tone.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 9).strokeBorder(Tone.line).allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Tone.line).allowsHitTesting(false)
         }
         .sheet(item: $sheet) { request in
             switch request {
@@ -125,18 +125,18 @@ struct GoalCanvasView: View {
     private var standaloneToggle: some View {
         Toggle("Unverbundene Aufgaben zeigen", isOn: $includeStandalone)
             .toggleStyle(.checkbox)
-            .font(.system(size: 12))
+            .font(.system(size: TextSize.small))
             .fixedSize()
     }
 
     private var emptyBoard: some View {
         VStack(spacing: 9) {
             Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 28, weight: .light)).foregroundStyle(Tone.blue)
+                .font(.system(size: TextSize.page, weight: .light)).foregroundStyle(Tone.blue)
                 .accessibilityHidden(true)
-            Text("Dein Canvas ist leer").font(.system(size: 16, weight: .semibold))
+            Text("Dein Canvas ist leer").font(.system(size: TextSize.heading, weight: .semibold))
             Text("Lege ein Ziel an oder verknüpfe vorhandene Aufgaben.")
-                .font(.system(size: 12)).foregroundStyle(Tone.muted)
+                .font(.system(size: TextSize.small)).foregroundStyle(Tone.muted)
                 .multilineTextAlignment(.center)
         }
         .padding(24)
@@ -175,14 +175,14 @@ struct GoalCanvasView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: node.symbol)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: TextSize.body, weight: .medium))
                         .foregroundStyle(node.accent)
                         .frame(width: 26, height: 26)
-                        .background(Tone.panel, in: RoundedRectangle(cornerRadius: 6))
+                        .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.control))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(node.title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
-                        Text(node.caption).font(.system(size: 10)).foregroundStyle(Tone.muted).lineLimit(1)
+                        Text(node.title).font(.system(size: TextSize.small, weight: .semibold)).lineLimit(2)
+                        Text(node.caption).font(.system(size: TextSize.micro)).foregroundStyle(Tone.muted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -205,7 +205,7 @@ struct GoalCanvasView: View {
                 store.setCanvasPosition(node.id, position: start.offset(by: CGSize(width: 0, height: 24)))
             }
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.caption))
                 .foregroundStyle(Tone.muted)
                 .frame(width: 26, height: GoalCanvasLayout.nodeHeight)
                 .contentShape(Rectangle())
@@ -222,9 +222,9 @@ struct GoalCanvasView: View {
                     })
         }
         .frame(width: GoalCanvasLayout.nodeWidth, height: GoalCanvasLayout.nodeHeight)
-        .background(Tone.raised, in: RoundedRectangle(cornerRadius: 8))
+        .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: Radius.card)
                 .strokeBorder((move?.id ?? selection) == node.id ? Tone.blue : Tone.line,
                               lineWidth: (move?.id ?? selection) == node.id ? 1.5 : 1)
                 .allowsHitTesting(false)
@@ -237,8 +237,8 @@ struct GoalCanvasView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(node.caption).font(.system(size: 11)).foregroundStyle(Tone.muted)
-                        Text(node.title).font(.system(size: 15, weight: .semibold))
+                        Text(node.caption).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
+                        Text(node.title).font(.system(size: TextSize.heading, weight: .semibold))
                             .accessibilityAddTraits(.isHeader)
                     }
                     Spacer(minLength: 0)
@@ -317,7 +317,7 @@ struct GoalCanvasView: View {
         let related = links.filter { asSuccessor ? $0.successor == task.id : $0.predecessor == task.id }
         return VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(title).font(.system(size: 11, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.system(size: TextSize.caption, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button {
                     sheet = asSuccessor ? .link(successor: task.id) : .link(predecessor: task.id)
@@ -328,7 +328,7 @@ struct GoalCanvasView: View {
                 .accessibilityLabel("\(title) verknüpfen")
                 .disabled(tasks.count < 2)
             }
-            if related.isEmpty { Text("Keine").font(.system(size: 11)).foregroundStyle(Tone.muted) }
+            if related.isEmpty { Text("Keine").font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted) }
             ForEach(related) { link in
                 if let item = tasks.first(where: { $0.id == (asSuccessor ? link.predecessor : link.successor) }) {
                     HStack(spacing: 6) {
@@ -345,7 +345,7 @@ struct GoalCanvasView: View {
                         .help("Verknüpfung entfernen")
                         .accessibilityLabel("Verknüpfung mit \(item.title) entfernen")
                     }
-                    .font(.system(size: 12))
+                    .font(.system(size: TextSize.small))
                 }
             }
         }
@@ -356,7 +356,7 @@ struct GoalCanvasView: View {
             HStack(spacing: 13) { legendLabels }
             VStack(alignment: .leading, spacing: 6) { legendLabels }
         }
-        .font(.system(size: 11))
+        .font(.system(size: TextSize.caption))
         .foregroundStyle(Tone.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -715,7 +715,7 @@ private struct CanvasForm<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text(heading).font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text(heading).font(.system(size: TextSize.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
             content()
             HStack {
                 Spacer()
@@ -782,7 +782,7 @@ struct EntryRelationships: View {
         let options = tasks.filter { !ids.wrappedValue.contains($0.id) && allowed($0.id) }
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(title).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: TextSize.small, weight: .semibold))
                 Spacer()
                 Menu("\(title) hinzufügen") {
                     ForEach(options) { task in
@@ -800,7 +800,7 @@ struct EntryRelationships: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("\(task.title) als \(title) entfernen")
                 }
-                .font(.system(size: 12))
+                .font(.system(size: TextSize.small))
             }
         }
     }

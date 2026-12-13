@@ -117,6 +117,24 @@ struct ProposalChecks {
         precondition(reloaded.suggestions.contains(changed))
         precondition(!reloaded.restoreDiscardedProposal(changed))
 
+        // ⌘Z nach einem Scan: Der Undo-Stand darf spätere Scan-Vorschläge nicht löschen.
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        reloaded.undoManager = undoManager
+        undoManager.beginUndoGrouping()
+        precondition(reloaded.setProposalDeferral(hold.id, until: resumed))
+        undoManager.endUndoGrouping()
+        let scanned = Suggestion(id: "scanned-after-edit", entry: Entry(title: "Später eingetroffen"),
+                                 reason: "Nach dem Bearbeiten gefunden")
+        reloaded.update { $0.suggestions.append(scanned) }
+        precondition(reloaded.suggestions.contains { $0.id == scanned.id })
+        undoManager.undo()
+        precondition(reloaded.suggestions.first { $0.id == hold.id }?.deferredUntil == nil)
+        precondition(reloaded.suggestions.contains { $0.id == scanned.id })
+        undoManager.redo()
+        precondition(reloaded.suggestions.first { $0.id == hold.id }?.deferredUntil == resumed)
+        precondition(reloaded.suggestions.contains { $0.id == scanned.id })
+
         let backup = home.deletingLastPathComponent().appendingPathComponent("backup", isDirectory: true)
         try FileManager.default.moveItem(at: home, to: backup)
         try Data().write(to: home)

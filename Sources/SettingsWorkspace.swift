@@ -159,7 +159,7 @@ struct SettingsWorkspace: View {
     private func navigationGroup(_ title: String, sections: [SettingsSection]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.caption, weight: .semibold))
                 .foregroundStyle(Tone.muted)
                 .padding(.leading, 9)
                 .padding(.bottom, 3)
@@ -171,7 +171,7 @@ struct SettingsWorkspace: View {
                         Image(systemName: item.icon).frame(width: 16).accessibilityHidden(true)
                         Text(item.title).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                    .font(.system(size: TextSize.small, weight: active ? .semibold : .medium))
                     .foregroundStyle(active ? Tone.blue : Tone.ink)
                     .padding(.horizontal, 9)
                     .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
@@ -190,7 +190,7 @@ struct SettingsWorkspace: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(section.title)
-                    .font(.system(size: 29, weight: .semibold))
+                    .font(.system(size: TextSize.page, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 switch section {
                 case .general: generalSettings
@@ -312,7 +312,7 @@ struct SettingsWorkspace: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(layer.name).fontWeight(.semibold).lineLimit(1)
                 if let url = layer.subscriptionURL {
-                    Text(url).font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    Text(url).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }
@@ -463,7 +463,7 @@ struct SettingsWorkspace: View {
             .buttonStyle(ActionStyle(compact: true))
             .accessibilityHint("Öffnet den Dateieditor")
             Text(existing ? "Gespeichert" : "Leer")
-                .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             Spacer(minLength: 0)
             if existing {
                 iconButton("\(item.name) entfernen", icon: "trash") { removal = .document(item) }
@@ -576,8 +576,8 @@ private struct SettingsPanel<Content: View>: View {
             .toggleStyle(.switch)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tone.panel, in: RoundedRectangle(cornerRadius: 9))
-            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Tone.line).allowsHitTesting(false) }
+            .background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.card))
+            .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Tone.line).allowsHitTesting(false) }
     }
 }
 
@@ -586,7 +586,7 @@ private struct SettingsSeparator: View {
 }
 
 private func note(_ text: String) -> some View {
-    Text(text).font(.system(size: 12)).foregroundStyle(Tone.muted)
+    Text(text).font(.system(size: TextSize.small)).foregroundStyle(Tone.muted)
         .fixedSize(horizontal: false, vertical: true)
 }
 
@@ -651,18 +651,18 @@ private struct SettingsDocumentEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(draft.scope == .memory ? "Gedächtnisdatei bearbeiten" : draft.name)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: TextSize.title, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             if draft.scope == .memory {
                 TextField("Dateiname", text: $draft.name).textFieldStyle(.roundedBorder)
             }
             TextEditor(text: $draft.body)
-                .font(.system(size: 13, design: .monospaced))
+                .font(.system(size: TextSize.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(5)
                 .frame(minHeight: 225)
-                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 7))
-                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Tone.line).allowsHitTesting(false) }
+                .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.control))
+                .overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Tone.line).allowsHitTesting(false) }
                 .accessibilityLabel("Dateiinhalt")
             if let message { note(message) }
             HStack {
@@ -721,7 +721,7 @@ private struct SettingsCalendarEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(existing ? "Kalender bearbeiten" : addingSubscription ? "Kalender abonnieren" : "Kalender hinzufügen")
-                .font(.system(size: 19, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .font(.system(size: TextSize.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
             TextField("Kalendername", text: $draft.name).textFieldStyle(.roundedBorder)
             if draft.kind == .external {
                 TextField("URL des Kalenders", text: Binding(

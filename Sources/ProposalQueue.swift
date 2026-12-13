@@ -62,7 +62,7 @@ struct ProposalQueue: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Tone.raised, in: RoundedRectangle(cornerRadius: 3))
+                .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.small))
             }
         }
     }
@@ -92,7 +92,7 @@ struct ProposalReviewList: View {
                 if let feedback {
                     Label(feedback.title, systemImage: feedback.failed ? "exclamationmark.circle" : "checkmark.circle")
                         .foregroundStyle(feedback.failed ? Tone.rust : Tone.pine)
-                        .font(.system(size: 12))
+                        .font(.system(size: TextSize.small))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let discarded {
@@ -103,7 +103,7 @@ struct ProposalReviewList: View {
                 }
                 if !proposals.isEmpty {
                     Text("Auf der Karte · ↑ ↓ wechseln · ↵ öffnen · A übernehmen · R zurückstellen oder zurückholen · ⌫ verwerfen")
-                        .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                        .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("Auf der Karte wechseln die Pfeiltasten den Vorschlag. Die Eingabetaste öffnet ihn, A übernimmt, R stellt zurück oder holt zurück und die Löschtaste verwirft.")
                 }
@@ -122,7 +122,7 @@ struct ProposalReviewList: View {
     @ViewBuilder private func undoBanner(_ proposal: Suggestion) -> some View {
         Text("„\(proposal.entry.title)“ verworfen")
             .foregroundStyle(Tone.muted)
-            .font(.system(size: 12))
+            .font(.system(size: TextSize.small))
             .fixedSize(horizontal: false, vertical: true)
         Button("Rückgängig") {
             if store.restoreDiscardedProposal(proposal) {
@@ -141,7 +141,7 @@ struct ProposalReviewList: View {
         let available = proposal.isAvailable(at: now)
         return PaperSheet { VStack(alignment: .leading, spacing: 9) {
             Text(entry.title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: TextSize.heading, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 12) {
@@ -149,18 +149,18 @@ struct ProposalReviewList: View {
                       systemImage: proposal.targetEntryID == nil ? entry.kind.symbol : "arrow.clockwise")
                 Label(entryDate(entry), systemImage: "calendar")
             }
-            .font(.system(size: 11)).foregroundStyle(Tone.muted)
+            .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             if let focus = entry.detail?.focus {
-                Label(focus, systemImage: "scope").font(.system(size: 11)).foregroundStyle(Tone.muted)
+                Label(focus, systemImage: "scope").font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             }
             if pending > 0 {
                 Label(pending == 1 ? "1 Entscheidung offen" : "\(pending) Entscheidungen offen",
                       systemImage: "questionmark.circle")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Tone.blue)
+                    .font(.system(size: TextSize.caption, weight: .medium)).foregroundStyle(Tone.blue)
             }
             if !available, let until = proposal.deferredUntil {
                 Label("Zurückgestellt bis \(timestamp(until))", systemImage: "clock")
-                    .font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             }
             if !proposal.reason.isEmpty {
                 Text(proposal.reason).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
@@ -176,7 +176,7 @@ struct ProposalReviewList: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.bottom, 10)
         .overlay {
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: Radius.small)
                 .strokeBorder(Tone.ink, lineWidth: 2)
                 .padding(.bottom, 10)
                 .opacity(focusedProposal == proposal.id ? 1 : 0)
@@ -199,7 +199,7 @@ struct ProposalReviewList: View {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 6) {
             Text(source)
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(Tone.muted)
+                .font(.system(size: TextSize.caption, weight: .medium)).foregroundStyle(Tone.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if !origin.evidence.isEmpty {
                 Text("„\(origin.evidence)“").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)

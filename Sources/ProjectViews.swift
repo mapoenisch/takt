@@ -49,7 +49,7 @@ struct ProjectEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(existing ? "Projekt bearbeiten" : "Projekt erstellen")
-                .font(.system(size: 21, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .font(.system(size: TextSize.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 22).padding(.vertical, 16)
             Rectangle().fill(Tone.line).frame(height: 1)
             ScrollView {
@@ -60,7 +60,7 @@ struct ProjectEditor: View {
                     connectionFields
                     appearance
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(kind == .idea ? "Worum geht es?" : "Beschreibung").font(.system(size: 12, weight: .semibold))
+                        Text(kind == .idea ? "Worum geht es?" : "Beschreibung").font(.system(size: TextSize.small, weight: .semibold))
                         TextField("Optional", text: $summary, axis: .vertical)
                             .textFieldStyle(.roundedBorder).lineLimit(2...4)
                             .accessibilityLabel("Projektbeschreibung")
@@ -90,27 +90,27 @@ struct ProjectEditor: View {
 
     private var kinds: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Projektart").font(.system(size: 12, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text("Projektart").font(.system(size: TextSize.small, weight: .semibold)).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 2), spacing: 7) {
                 ForEach(ProjectKind.allCases, id: \.self) { choice in
                     Button { kind = choice } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: choice.icon).font(.system(size: 15, weight: .medium))
+                            Image(systemName: choice.icon).font(.system(size: TextSize.heading, weight: .medium))
                                 .foregroundStyle(choice == kind ? Tone.blue : Tone.muted)
                                 .frame(width: 20)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(choice.title).font(.system(size: 12, weight: .semibold))
-                                Text(choice.description).font(.system(size: 11)).foregroundStyle(Tone.muted)
+                                Text(choice.title).font(.system(size: TextSize.small, weight: .semibold))
+                                Text(choice.description).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                             }
                             Spacer(minLength: 0)
                             if kind == choice {
-                                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                                Image(systemName: "checkmark").font(.system(size: TextSize.micro, weight: .semibold))
                                     .foregroundStyle(Tone.blue)
                             }
                         }
                         .multilineTextAlignment(.leading).padding(8).frame(minHeight: 47)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 7).strokeBorder(Tone.line).allowsHitTesting(false)
+                            RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Tone.line).allowsHitTesting(false)
                         }
                     }.buttonStyle(RowStyle(selected: choice == kind)).accessibilityAddTraits(choice == kind ? .isSelected : [])
                 }
@@ -138,7 +138,7 @@ struct ProjectEditor: View {
                 }
                 TextField("Projektlink (optional)", text: $projectLink).textFieldStyle(.roundedBorder)
                 if !linkText.isEmpty && ProjectConnection.safeURL(linkText) == nil {
-                    Text("Gib einen vollständigen HTTPS-Link ein.").font(.system(size: 11)).foregroundStyle(Tone.rust)
+                    Text("Gib einen vollständigen HTTPS-Link ein.").font(.system(size: TextSize.caption)).foregroundStyle(Tone.rust)
                 }
                 folderChooser(label: "Arbeitsordner (optional)")
                 if directory != nil { scanToggle("Der Quellencheck liest Markdown und Text aus dem ausgewählten Arbeitsordner.") }
@@ -152,16 +152,16 @@ struct ProjectEditor: View {
         VStack(alignment: .leading, spacing: 5) {
             Toggle("Im Codex-Quellencheck berücksichtigen", isOn: $scan).toggleStyle(.switch)
             Text(explanation + " Codex erhält dafür Textauszüge.")
-                .font(.system(size: 11)).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func folderChooser(label: String) -> some View {
         HStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(label).font(.system(size: 12, weight: .semibold))
+                Text(label).font(.system(size: TextSize.small, weight: .semibold))
                 if let directory {
-                    Text(directory).font(.system(size: 11)).foregroundStyle(Tone.muted)
+                    Text(directory).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                         .lineLimit(1).truncationMode(.middle).help(directory)
                 }
             }
@@ -178,7 +178,7 @@ struct ProjectEditor: View {
             Button(directory == nil ? "Ordner auswählen" : "Ordner ändern", action: selectFolder)
                 .buttonStyle(ActionStyle(compact: true))
         }
-        .padding(8).background(Tone.panel, in: RoundedRectangle(cornerRadius: 7))
+        .padding(8).background(Tone.panel, in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private func selectFolder() {
@@ -255,14 +255,14 @@ private struct RepositoryChooser: View {
                 }.buttonStyle(ActionStyle(compact: true))
             }
             if !value.isEmpty && GitHubReference(value) == nil {
-                Text("Gib den Repository-Stammlink oder Besitzer/Repository ein.").font(.system(size: 11)).foregroundStyle(Tone.rust)
+                Text("Gib den Repository-Stammlink oder Besitzer/Repository ein.").font(.system(size: TextSize.caption)).foregroundStyle(Tone.rust)
             }
             if visible {
                 if loading {
                     HStack { ProgressView().controlSize(.small); Text("Repos werden geladen …").foregroundStyle(Tone.muted) }
                 } else if let error {
                     HStack(alignment: .top, spacing: 8) {
-                        Text(error).font(.system(size: 11)).foregroundStyle(Tone.rust).fixedSize(horizontal: false, vertical: true)
+                        Text(error).font(.system(size: TextSize.caption)).foregroundStyle(Tone.rust).fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Button("Erneut versuchen", action: fetch).buttonStyle(ActionStyle(compact: true))
                     }
@@ -270,7 +270,7 @@ private struct RepositoryChooser: View {
                     TextField("Repositories filtern", text: $filter).textFieldStyle(.roundedBorder)
                     let matches = repositories.filter { filter.isEmpty || $0.nameWithOwner.localizedStandardContains(filter) }
                     if matches.isEmpty {
-                        Text("Keine passenden Repositories.").font(.system(size: 11)).foregroundStyle(Tone.muted)
+                        Text("Keine passenden Repositories.").font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                     } else {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 2) {
@@ -285,7 +285,7 @@ private struct RepositoryChooser: View {
                                             Text(record.nameWithOwner).lineLimit(1)
                                             Spacer()
                                             if record.isPrivate {
-                                                Label("Privat", systemImage: "lock").font(.system(size: 10)).foregroundStyle(Tone.muted)
+                                                Label("Privat", systemImage: "lock").font(.system(size: TextSize.micro)).foregroundStyle(Tone.muted)
                                             }
                                         }.padding(.horizontal, 7).padding(.vertical, 6)
                                     }.buttonStyle(RowStyle())
@@ -322,9 +322,9 @@ struct ProjectContextView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Label(connection.provider?.rawValue ?? project.kind.title, systemImage: project.icon)
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Tone.project(project.color))
+                        .font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(Tone.project(project.color))
                     if connection.activeSource {
-                        Label("Im Quellencheck", systemImage: "scope").font(.system(size: 11)).foregroundStyle(Tone.muted)
+                        Label("Im Quellencheck", systemImage: "scope").font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                     }
                 }
                 if let summary = connection.summary { Text(summary).foregroundStyle(Tone.muted).textSelection(.enabled) }

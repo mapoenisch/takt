@@ -102,6 +102,26 @@ struct SourceCheckTests {
         let success = try String(contentsOf: receipt, encoding: .utf8)
         precondition(success.contains("\ncompleted\n\(completedToken)\n") && !success.contains(failedToken))
         precondition(completed.blocksRetry(on: day) && !completed.blocksRetry(on: "2099-01-01"))
+
+        // Ein erfolgreicher manueller Scan heute zählt als „heute geprüft“, auch wenn der Tagescheck gestern lief.
+        let calendar = plannerCalendar
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: now)!
+        planner.update {
+            $0.dailyCheckRun = DailyCheckRun(day: displayDate(yesterday, "yyyy-MM-dd"), outcome: .completed,
+                                             status: ScanStatus(date: yesterday, summary: "Gestern", errors: []))
+            $0.lastScan = ScanStatus(date: yesterday, summary: "Gestern manuell", errors: [])
+        }
+        precondition(planner.lastCheckToday == nil)
+        planner.update { $0.lastScan = ScanStatus(date: now, summary: "Heute manuell", errors: []) }
+        precondition(planner.lastCheckToday.map { calendar.isDate($0, inSameDayAs: now) } == true)
+        planner.update { $0.lastScan = ScanStatus(date: now, summary: "Fehler", errors: ["Zugriff verweigert"]) }
+        precondition(planner.lastCheckToday == nil)
+        planner.update {
+            $0.dailyCheckRun = DailyCheckRun(day: displayDate(now, "yyyy-MM-dd"), outcome: .completed,
+                                             status: ScanStatus(date: now.addingTimeInterval(-60), summary: "Heute", errors: []))
+        }
+        precondition(planner.lastCheckToday.map { abs($0.timeIntervalSince(now.addingTimeInterval(-60))) < 0.001 } == true)
+
         print("Alte Pläne, Prüfhinweise, wiederholte Scans und Tagescheck-Quittierung geprüft.")
     }
 }

@@ -39,6 +39,23 @@ final class PlannerStore: ObservableObject {
 
     var lastSourceScan: ScanStatus? { immediateScanStatus ?? data.lastScan }
 
+    /// Der letzte erfolgreiche Check von heute – Tagescheck oder manueller Scan.
+    /// Ein manueller Scan aktualisiert `lastScan`, aber nicht `dailyCheckRun`; ohne ihn
+    /// meldete der Quellenstatus nach einem erfolgreichen Scan „Heute noch nicht geprüft“.
+    var lastCheckToday: Date? {
+        let calendar = plannerCalendar
+        let now = Date.now
+        var dates: [Date] = []
+        if let run = immediateDailyStatus ?? data.dailyCheckRun, run.outcome == .completed,
+           calendar.isDate(run.status.date, inSameDayAs: now) {
+            dates.append(run.status.date)
+        }
+        if let scan = lastSourceScan, scan.errors.isEmpty, calendar.isDate(scan.date, inSameDayAs: now) {
+            dates.append(scan.date)
+        }
+        return dates.max()
+    }
+
     var dailyCheck: SourceCheck {
         let run = immediateDailyStatus ?? data.dailyCheckRun
         let state: SourceCheckState
@@ -135,6 +152,136 @@ final class PlannerStore: ObservableObject {
         return updateReal(body)
     }
 
+    /// Fenster-Undo-Manager: Bearbeitungen am Plan lassen sich mit ⌘Z zurücknehmen.
+    weak var undoManager: UndoManager?
+
+    /// Der Teil des Arbeitsbereichs, den der Nutzer selbst bearbeitet. Undo stellt nur ihn wieder her,
+    /// damit Scan-Ergebnisse, Einstellungen und Prüfprotokolle unberührt bleiben.
+    private struct PlanState {
+        var entries: [Entry]
+        var projects: [Project]
+        var suggestions: [Suggestion]
+        var reviewed: Set<String>
+        var goals: [Goal]?
+        var links: [TaskLink]?
+        var positions: [UUID: CanvasPoint]?
+
+        init(_ workspace: Workspace) {
+            entries = workspace.entries
+            projects = workspace.projects
+            suggestions = workspace.suggestions
+            reviewed = workspace.reviewed
+            goals = workspace.storedGoals
+            links = workspace.taskLinks
+            positions = workspace.canvasPositions
+        }
+
+        func apply(to workspace: inout Workspace) {
+            workspace.entries = entries
+            workspace.projects = projects
+            workspace.suggestions = suggestions
+            workspace.reviewed = reviewed
+            workspace.storedGoals = goals
+            workspace.taskLinks = links
+            workspace.canvasPositions = positions
+        }
+
+        /// Stellt diesen Zustand wieder her, ohne Änderungen zu verwerfen, die seit `base` dazukamen –
+        /// etwa Vorschläge aus einem Scan, der nach der bearbeiteten Aktion fertig wurde.
+        /// `base` ist der Stand direkt nach der Aktion, `current` der jetzige.
+        func restored(from base: PlanState, preserving current: PlanState) -> PlanState {
+            var result = current
+            result.entries = Self.merge(current.entries, base: base.entries, target: entries)
+            result.projects = Self.merge(current.projects, base: base.projects, target: projects)
+            result.suggestions = Self.merge(current.suggestions, base: base.suggestions, target: suggestions)
+            result.reviewed = Self.merge(current.reviewed, base: base.reviewed, target: reviewed)
+            result.goals = Self.merge(current.goals, base: base.goals, target: goals)
+            result.links = Self.merge(current.links, base: base.links, target: links)
+            result.positions = Self.merge(current.positions, base: base.positions, target: positions)
+            return result
+        }
+
+        /// Vereinigt drei Stände pro Element: Änderungen der Aktion werden umgekehrt,
+        /// Elemente, die erst danach dazukamen, bleiben erhalten.
+        private static func merge<Element: Identifiable & Equatable>(
+            _ current: [Element], base: [Element], target: [Element]
+        ) -> [Element] where Element.ID: Hashable {
+            let baseByID = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let targetByID = Dictionary(target.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var result = current.filter { !(baseByID[$0.id] != nil && targetByID[$0.id] == nil) }
+            result = result.map { element in
+                guard let after = baseByID[element.id], let before = targetByID[element.id],
+                      after != before, element == after else { return element }
+                return before
+            }
+            var present = Set(result.map(\.id))
+            for (index, element) in target.enumerated() where baseByID[element.id] == nil {
+                if present.insert(element.id).inserted {
+                    result.insert(element, at: min(index, result.count))
+                }
+            }
+            return result
+        }
+
+        private static func merge(_ current: Set<String>, base: Set<String>, target: Set<String>) -> Set<String> {
+            var result = current
+            result.subtract(base.subtracting(target))
+            result.formUnion(target.subtracting(base))
+            return result
+        }
+
+        private static func merge<Element: Identifiable & Equatable>(
+            _ current: [Element]?, base: [Element]?, target: [Element]?
+        ) -> [Element]? where Element.ID: Hashable {
+            let merged = merge(current ?? [], base: base ?? [], target: target ?? [])
+            return merged.isEmpty ? nil : merged
+        }
+
+        private static func merge(
+            _ current: [UUID: CanvasPoint]?, base: [UUID: CanvasPoint]?, target: [UUID: CanvasPoint]?
+        ) -> [UUID: CanvasPoint]? {
+            let base = base ?? [:]
+            let target = target ?? [:]
+            var result = current ?? [:]
+            for (id, value) in base {
+                if let before = target[id] {
+                    if value != before, result[id] == value { result[id] = before }
+                } else if result[id] == value {
+                    result[id] = nil
+                }
+            }
+            for (id, value) in target where base[id] == nil && result[id] == nil {
+                result[id] = value
+            }
+            return result.isEmpty ? nil : result
+        }
+    }
+
+    /// Wie `update`, registriert die Änderung aber als rückgängig machbare Aktion.
+    @discardableResult
+    func recorded(_ name: String, _ body: (inout Workspace) -> Void) -> Bool {
+        let before = PlanState(current)
+        let changed = update(body)
+        if changed { registerUndo(name, restoring: before, from: PlanState(current)) }
+        return changed
+    }
+
+    private func registerUndo(_ name: String, restoring target: PlanState, from base: PlanState) {
+        guard let undoManager else { return }
+        let demo = isDemo
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                guard store.isDemo == demo else { return }
+                let current = PlanState(store.current)
+                let restored = target.restored(from: base, preserving: current)
+                if store.update({ restored.apply(to: &$0) }) {
+                    store.registerUndo(name, restoring: current, from: restored)
+                }
+            }
+        }
+        undoManager.setActionName(name)
+    }
+
     @discardableResult
     private func updateReal(_ body: (inout Workspace) -> Void) -> Bool {
         guard !loadFailed else {
@@ -176,7 +323,7 @@ final class PlannerStore: ObservableObject {
             storageError = "Die Terminserie ist nicht mehr im Plan."
             return false
         }
-        return update { workspace in
+        return recorded("Eintrag speichern") { workspace in
             if let (seriesID, occurrence) = occurrenceOf,
                let index = workspace.entries.firstIndex(where: { $0.id == seriesID }) {
                 var event = workspace.entries[index].event ?? CalendarEventData()
@@ -220,7 +367,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func remove(_ entry: Entry) {
-        update { workspace in
+        recorded("Eintrag löschen") { workspace in
             workspace.entries.removeAll { $0.id == entry.id }
             workspace.taskLinks = workspace.links.filter { $0.predecessor != entry.id && $0.successor != entry.id }
             workspace.canvasPositions?.removeValue(forKey: entry.id)
@@ -236,7 +383,7 @@ final class PlannerStore: ObservableObject {
     func complete(_ entry: Entry, overrideRequirements: Bool = false) {
         guard let entry = entries.first(where: { $0.id == entry.id }),
               entry.completed != nil || overrideRequirements || completionBlockers(entry).isEmpty else { return }
-        update { workspace in
+        recorded(entry.completed == nil ? "Erledigen" : "Wieder öffnen") { workspace in
             guard let index = workspace.entries.firstIndex(where: { $0.id == entry.id }) else { return }
             if workspace.entries[index].completed != nil {
                 workspace.entries[index].completed = nil
@@ -276,7 +423,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func saveProject(_ project: Project) {
-        update { workspace in
+        recorded("Projekt speichern") { workspace in
             let hadSources = workspace.hasSources
             if let index = workspace.projects.firstIndex(where: { $0.id == project.id }) {
                 workspace.projects[index] = project
@@ -290,7 +437,7 @@ final class PlannerStore: ObservableObject {
     }
 
     func removeProject(_ project: Project) {
-        update { workspace in
+        recorded("Projekt löschen") { workspace in
             workspace.projects.removeAll { $0.id == project.id }
             workspace.storedGoals = workspace.planGoals.map {
                 var goal = $0
@@ -349,7 +496,7 @@ final class PlannerStore: ObservableObject {
             guard let result = validatedLinks(for: entry, relations: relations) else { return false }
             links = result
         } else { links = current.links }
-        return update { workspace in
+        return recorded(entry == nil ? "Vorschlag verwerfen" : "Vorschlag übernehmen") { workspace in
             if let entry {
                 if let index = targetIndex {
                     workspace.entries[index] = entry
@@ -384,7 +531,7 @@ final class PlannerStore: ObservableObject {
             storageError = "Dieser Vorschlag ist nicht mehr offen."
             return false
         }
-        return update { $0.suggestions[index].deferredUntil = until }
+        return recorded(until == nil ? "Vorschlag zurückholen" : "Vorschlag zurückstellen") { $0.suggestions[index].deferredUntil = until }
     }
 
     func restoreDiscardedProposal(_ proposal: Suggestion) -> Bool {
@@ -394,7 +541,7 @@ final class PlannerStore: ObservableObject {
             storageError = "Dieser Vorschlag kann nicht wiederhergestellt werden."
             return false
         }
-        return update { workspace in
+        return recorded("Vorschlag wiederherstellen") { workspace in
             workspace.reviewed.remove(proposal.id)
             workspace.suggestions.append(proposal)
         }
