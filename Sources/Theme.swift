@@ -60,6 +60,9 @@ enum Print {
 /// Alle Stufen werden mitgeskaliert, damit auch kleine Fristen und Quellen lesbar bleiben.
 enum TextSize {
     static let defaultsKey = "takt.textScale"
+    /// Grenzen der Darstellungsgröße, gemeinsam für Menübefehle und die Skalierung selbst.
+    static let minScale: Double = 0.9
+    static let maxScale: Double = 2.0
     private static var cachedStored: Double?
     private static var cachedFactor: CGFloat = 1
     /// Liest die gespeicherte Darstellungsgröße direkt aus den Einstellungen: kein veränderlicher
@@ -68,7 +71,7 @@ enum TextSize {
     static var factor: CGFloat {
         let stored = UserDefaults.standard.double(forKey: defaultsKey)
         if stored == cachedStored { return cachedFactor }
-        let value = CGFloat(min(2.0, max(0.9, stored == 0 ? 1 : stored)))
+        let value = CGFloat(min(maxScale, max(minScale, stored == 0 ? 1 : stored)))
         cachedStored = stored
         cachedFactor = value
         return value

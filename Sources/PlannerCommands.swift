@@ -121,12 +121,12 @@ struct PlannerCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             Divider()
-            Button("Schrift größer") { textScale = min(1.4, ((textScale + 0.1) * 10).rounded() / 10) }
+            Button("Schrift größer") { textScale = min(TextSize.maxScale, ((textScale + 0.1) * 10).rounded() / 10) }
                 .keyboardShortcut("+", modifiers: .command)
-                .disabled(textScale >= 1.4)
-            Button("Schrift kleiner") { textScale = max(0.9, ((textScale - 0.1) * 10).rounded() / 10) }
+                .disabled(textScale >= TextSize.maxScale)
+            Button("Schrift kleiner") { textScale = max(TextSize.minScale, ((textScale - 0.1) * 10).rounded() / 10) }
                 .keyboardShortcut("-", modifiers: .command)
-                .disabled(textScale <= 0.9)
+                .disabled(textScale <= TextSize.minScale)
             Button("Standardgröße") { textScale = 1 }
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(textScale == 1)
