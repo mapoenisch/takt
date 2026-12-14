@@ -2,6 +2,10 @@
 
 Takt ist eine native macOS-App für Aufgaben, Termine, Projekte und Fundstellen aus einem täglichen Codex-Quellencheck. Beim ersten Start ist eine gekennzeichnete Beispielansicht geöffnet. Mit **Mein Plan** wechselst du zu deinen Daten.
 
+![Startansicht von Takt: Heute mit Vorschlägen, Terminen, Aufgaben und Quellenstatus](docs/screenshots/startseite.png)
+
+Die Abbildung zeigt die gekennzeichnete Beispielansicht der Startseite **Heute**.
+
 ## Aufgaben erfassen und einplanen
 
 Öffne **Aufgabe** oder drücke **⌘N**. Solange Takt läuft, öffnet **⌃⇧N** die Erfassung auch aus anderen Apps, sofern der Kurzbefehl frei ist. Gib zum Beispiel „Jobcenter-Unterlagen morgen um 10 Uhr“ ein. Takt zeigt Titel und Fälligkeit vor dem Speichern an. Aufgaben ohne Datum und Projekt landen im **Eingang**.
@@ -38,8 +42,16 @@ Codex erhält für die Analyse Textauszüge. Importdateien werden lokal unter `~
 
 Der tägliche Lauf im zugehörigen Codex-Chat beginnt um 08:30 Uhr Berliner Zeit. Für den Hintergrundstart müssen der Mac und Codex für lokale Ausführung verfügbar sein. Bei verpasstem Start holt Takt den Lauf nach, wenn du die App am selben Tag öffnest. Solange keine Quelle verbunden ist oder der Schalter unter **Quellen & Check** aus ist, überspringt Takt die Analyse. Wenn du das ursprüngliche App-Bundle verschiebst, muss der Pfad des Automationsaufrufs angepasst werden.
 
+## Weitere Ansichten
+
+In der Seitenleiste erreichst du außerdem **Eingang**, **Demnächst**, **Kalender**, **Ziel-Canvas**, **Vorschläge**, **Dateien** und **Erledigt**. Der **Ziel-Canvas** verknüpft deine Aufgaben auf einem Board mit den Zielen deines Plans. Unter **Darstellung › Schriftgröße** (⌘+ und ⌘−) vergrößerst du Texte und Menübefehle stufenweise bis zur doppelten Größe.
+
 ## Lokal bauen
 
 Auf einem Mac mit Swift und installiertem macOS-SDK baut `./build.sh` ein lokal signiertes App-Bundle unter `build/Takt.app`. `zsh run-daily.sh` und `zsh run-weekly.sh` öffnen standardmäßig diesen Build. Der Tagescheck umfasst bei einem eigenen Build optional `zsh run-daily.sh <App-Bundle> <Ablaufordner>` mit dem beim Build angegebenen Ablaufordner. Die Codex-CLI muss für den Quellencheck lokal installiert und angemeldet sein.
+
+Die Checks unter `Tests/` laufen lokal mit `zsh Tests/run-deadline-checks.sh`, `zsh Tests/run-proposal-checks.sh`, `zsh Tests/run-quick-capture-checks.sh` und `zsh Tests/run-source-checks.sh`. In GitHub Actions laufen sie zusammen mit der CodeQL-Analyse bei jedem Pull Request und auf `main`.
+
+Sicherheitslücken bitte privat melden und nicht als öffentliches Issue, siehe [SECURITY.md](SECURITY.md).
 
 Die Gestaltung verwendet die Prüfschritte von Impeccable und Unslop von Damir Sokolovsky (@heydamir).
