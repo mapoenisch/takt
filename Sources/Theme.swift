@@ -53,22 +53,30 @@ enum Print {
     }
 }
 
-/// Die Schriftskala. Unter `micro` (10 pt) wird nichts gesetzt; Tageszahlen laufen über `Print`.
+/// Die Schriftskala. Unter `micro` (11 pt) wird nichts gesetzt; Tageszahlen laufen über `Print`.
 ///
-/// `factor` folgt der Darstellungsoption in „Darstellung › Schriftgröße“ (⌘+ / ⌘−).
+/// `factor` folgt der Darstellungsoption in „Darstellung › Schriftgröße“ (⌘+ / ⌘−)
+/// und reicht bis 2×, damit auch stark sehbehinderte Nutzer alles lesen können.
 /// Alle Stufen werden mitgeskaliert, damit auch kleine Fristen und Quellen lesbar bleiben.
 enum TextSize {
     static let defaultsKey = "takt.textScale"
+    private static var cachedStored: Double?
+    private static var cachedFactor: CGFloat = 1
     /// Liest die gespeicherte Darstellungsgröße direkt aus den Einstellungen: kein veränderlicher
     /// globaler Zustand, damit auch Sheets und spätere Aufbauten denselben Wert sehen.
+    /// Das Ergebnis wird nach Eingabewert gemerkt, statt bei jedem Aufbau neu zu rechnen.
     static var factor: CGFloat {
         let stored = UserDefaults.standard.double(forKey: defaultsKey)
-        return CGFloat(min(1.4, max(0.9, stored == 0 ? 1 : stored)))
+        if stored == cachedStored { return cachedFactor }
+        let value = CGFloat(min(2.0, max(0.9, stored == 0 ? 1 : stored)))
+        cachedStored = stored
+        cachedFactor = value
+        return value
     }
     static func scaled(_ size: CGFloat) -> CGFloat { (size * factor).rounded() }
-    static var micro: CGFloat { scaled(10) }
-    static var caption: CGFloat { scaled(11) }
-    static var small: CGFloat { scaled(12) }
+    static var micro: CGFloat { scaled(11) }
+    static var caption: CGFloat { scaled(12) }
+    static var small: CGFloat { scaled(13) }
     static var body: CGFloat { scaled(13) }
     static var heading: CGFloat { scaled(15) }
     static var title: CGFloat { scaled(20) }
@@ -85,9 +93,30 @@ enum Radius {
 }
 
 /// Kurze Druckantwort für alle eigenen Knöpfe: kaum sichtbares Eindrücken, schnell zurück.
-/// Bei „Bewegung reduzieren“ bleibt nur die Farbantwort.
+/// Hover ist etwas ruhiger als Druck; bei „Bewegung reduzieren“ bleibt nur die Farbantwort.
 private let pressMotion = Animation.easeOut(duration: 0.12)
+private let hoverMotion = Animation.easeOut(duration: 0.15)
 private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+/// Sichtbarer Fokusring für eigene Knöpfe und Zeilen: Tastaturbedienung braucht ein Ziel,
+/// das man sieht, auch wenn der System-Fokusring auf eigenen Button-Stilen ausbleibt.
+private struct FocusRing: ViewModifier {
+    var corner: CGFloat = Radius.control
+    @Environment(\.isFocused) private var isFocused
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: corner)
+                .strokeBorder(Tone.blue, lineWidth: 2)
+                .padding(-1)
+                .opacity(isFocused ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    func focusRing(_ corner: CGFloat = Radius.control) -> some View { modifier(FocusRing(corner: corner)) }
+}
 
 struct ActionStyle: ButtonStyle {
     var primary = false
@@ -104,6 +133,7 @@ struct ActionStyle: ButtonStyle {
         var compact: Bool
         var onBacking: Bool
         @State private var hovered = false
+        @Environment(\.isFocused) private var isFocused
 
         var body: some View {
             let fill: Color = onBacking ? (primary ? Tone.canvas : Tone.backingDeep) : (primary ? Tone.action : Tone.raised)
@@ -114,7 +144,7 @@ struct ActionStyle: ButtonStyle {
             return configuration.label
                 .font(.system(size: TextSize.small, weight: .semibold))
                 .padding(.horizontal, compact ? 10 : 14)
-                .frame(minHeight: compact ? 28 : 34)
+                .frame(minHeight: compact ? 32 : 34)
                 .foregroundStyle(text)
                 .background(fill, in: RoundedRectangle(cornerRadius: Radius.control))
                 .overlay {
@@ -125,9 +155,10 @@ struct ActionStyle: ButtonStyle {
                         .fill(Color.black.opacity(shade))
                         .allowsHitTesting(false)
                 }
+                .focusRing()
                 .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
                 .animation(reduceMotion ? nil : pressMotion, value: configuration.isPressed)
-                .animation(reduceMotion ? nil : pressMotion, value: hovered)
+                .animation(reduceMotion ? nil : hoverMotion, value: hovered)
                 .onHover { hovered = $0 }
         }
     }
@@ -146,6 +177,7 @@ struct RowStyle: ButtonStyle {
         var selected: Bool
         var onBacking: Bool
         @State private var hovered = false
+        @Environment(\.isFocused) private var isFocused
 
         var body: some View {
             // Gedrückt zeigt die Zeile ihre Auswahlfarbe; der Text bleibt voll lesbar.
@@ -156,6 +188,7 @@ struct RowStyle: ButtonStyle {
             configuration.label
                 .contentShape(Rectangle())
                 .background(fill, in: RoundedRectangle(cornerRadius: Radius.control))
+                .focusRing()
                 .onHover { hovered = $0 }
         }
     }
