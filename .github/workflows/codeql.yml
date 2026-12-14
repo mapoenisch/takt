@@ -1,4 +1,4 @@
-name: CodeQL (Swift)
+name: CodeQL
 
 on:
   push:
@@ -13,29 +13,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: codeql-swift-${{ github.ref }}
+  group: codeql-${{ github.ref }}-${{ matrix.language }}
   cancel-in-progress: true
 
 jobs:
   analyze:
-    name: Swift analysieren
-    runs-on: macos-26
-    timeout-minutes: 45
+    name: ${{ matrix.language }} analysieren
+    runs-on: ${{ matrix.language == 'swift' && 'macos-26' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ matrix.language == 'swift' && 45 || 15 }}
     permissions:
       contents: read
       security-events: write
       packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python, swift]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: github/codeql-action/init@v3
         with:
-          languages: swift
-          # Kein Xcode-Projekt und kein Swift-Paket: Takt baut über build.sh mit swiftc.
-          build-mode: manual
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'swift' && 'manual' || 'none' }}
       - name: Bauen
+        if: matrix.language == 'swift'
         env:
+          # Kein Xcode-Projekt und kein Swift-Paket: Takt baut über build.sh mit swiftc.
           # Die Extraktion von CodeQL macht den Build langsam; ohne Optimierung reicht er für die Analyse.
           TAKT_OPTIMIZATION: -Onone
         run: ./build.sh
