@@ -88,7 +88,7 @@ enum PlannerShortcuts {
 
 struct PlannerCommands: Commands {
     @FocusedValue(\.plannerActions) private var actions
-    @AppStorage("takt.textScale") private var textScale: Double = 1
+    @AppStorage(TextSize.defaultsKey) private var textScale: Double = 1
 
     var body: some Commands {
         CommandGroup(replacing: .sidebar) {

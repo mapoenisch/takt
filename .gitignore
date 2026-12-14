@@ -2,6 +2,7 @@
 .build/
 build/
 DerivedData/
+.taste-skill/
 *.app/
 *.zip
 *.log
