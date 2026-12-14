@@ -100,7 +100,9 @@
     const w = vb ? vb[1] : 32;
     s = s.replace(/<svg([^>]*?)\s(width|height)="[^"]*"/g, '<svg$1').replace(/<svg([^>]*?)\s(width|height)="[^"]*"/g, '<svg$1');
     const size = opts.size ? ` width="${opts.size}" height="${opts.size}"` : '';
-    s = s.replace('<svg', `<svg role="img" aria-label="${g.name}"${size}`);
+    s = s.replace('<svg', opts.decorative
+      ? `<svg aria-hidden="true" focusable="false"${size}`
+      : `<svg role="img" aria-label="${g.name}"${size}`);
     if (opts.flip) s = s.replace(/(<svg[^>]*>)([\s\S]*)<\/svg>\s*$/, `$1<g transform="translate(${w} 0) scale(-1 1)">$2</g></svg>`);
     return s;
   }
