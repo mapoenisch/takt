@@ -18,7 +18,7 @@
 <title>Meine Hand-Emoji-Bibliothek</title>
 <script src="hand-emoji.js"></script>
 <style>
-  :root { color-scheme:dark; --bg:#1f1f23; --panel:#2a2a30; --card:#323239; --text:#ececf1; --muted:#b6b6c2; --accent:#ffc93c; --line:#80808c; --r:14px; }
+  :root { color-scheme:dark; --bg:#1f1f23; --panel:#2a2a30; --card:#323239; --text:#ececf1; --muted:#b6b6c2; --accent:#ffc93c; --line:#80808c; --r:14px; --ease-out:cubic-bezier(0.23,1,0.32,1); }
   * { box-sizing:border-box; }
   html { scroll-padding-top:96px; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
@@ -41,7 +41,7 @@
   .chip { border-radius:999px; }
   main { padding:16px 32px 40px; }
   .grid { display:flex; flex-wrap:wrap; gap:12px; }
-  .card { display:block; flex:1 1 var(--cell,150px); min-width:130px; max-width:100%; background:var(--card); color:inherit; font:inherit; border-radius:var(--r); padding:14px 10px 10px; text-align:center; cursor:pointer; border:1px solid transparent; transition:border-color .15s, transform .15s; }
+  .card { display:block; flex:1 1 var(--cell,150px); min-width:130px; max-width:100%; background:var(--card); color:inherit; font:inherit; border-radius:var(--r); padding:14px 10px 10px; text-align:center; cursor:pointer; border:1px solid transparent; transition:border-color .15s, transform .2s var(--ease-out); }
   .card .pic { display:flex; justify-content:center; align-items:center; height:var(--size,80px); }
   .card .pic svg { width:var(--size,80px); height:var(--size,80px); }
   .card .nm { font-size:13px; margin-top:8px; }
@@ -71,8 +71,9 @@
   .btn.pri { background:var(--accent); color:#222; border-color:var(--accent); font-weight:600; }
   .btn.pri:hover { background:#ffd563; }
   pre { background:#18181b; padding:12px; border-radius:10px; overflow:auto; font-size:12.5px; margin:14px 0 0; }
-  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#fff; color:#222; padding:8px 16px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#fff; color:#222; padding:8px 16px; border-radius:10px; opacity:0; transition:opacity 180ms var(--ease-out); pointer-events:none; }
   .toast.on { opacity:1; }
+  .chip:active, .tone:active, .seg button:active, .btn:active, .tones-row button:active { transform:scale(.97); }
   .help { background:var(--panel); border-radius:var(--r); padding:36px 22px 18px; margin-top:34px; color:#d0d0d8; }
   .help > * { margin-left:0; text-indent:0; }
   .help .ht { margin:0 0 6px; color:var(--text); }
@@ -239,14 +240,14 @@ for (const [k, t] of Object.entries(H.tones)) {
   b.type = 'button'; b.className = 'tone'; b.style.background = t.swatch;
   b.title = t.name; b.setAttribute('aria-label', t.name); b.dataset.k = k;
   b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === state.tone));
-  b.onclick = () => { state.tone = k; state.skin = null; syncTones(); draw(); saveState(); };
+  b.onclick = () => { state.tone = k; state.skin = null; syncTones(); scheduleDraw(); saveState(); };
   $('tones').appendChild(b);
 }
 radioKeys($('tones'));
 function syncTones() { document.querySelectorAll('.tone').forEach(b => b.setAttribute('aria-checked', String(!state.skin && b.dataset.k === state.tone))); syncRoving($('tones')); }
 loadState();
 $('custom').value = state.skin || '#d9a066';
-$('custom').oninput = (e) => { state.skin = e.target.value; syncTones(); draw(); saveState(); };
+$('custom').oninput = (e) => { state.skin = e.target.value; syncTones(); scheduleDraw(); saveState(); };
 $('size').value = state.size;
 $('size').setAttribute('aria-valuetext', state.size + ' Pixel');
 $('sizeVal').textContent = state.size + ' px';
@@ -261,8 +262,8 @@ $('size').oninput = (e) => {
 };
 $('right').setAttribute('aria-checked', String(!state.flip));
 $('left').setAttribute('aria-checked', String(state.flip));
-$('right').onclick = () => { state.flip = false; $('right').setAttribute('aria-checked', true); $('left').setAttribute('aria-checked', false); draw(); saveState(); };
-$('left').onclick  = () => { state.flip = true;  $('left').setAttribute('aria-checked', true);  $('right').setAttribute('aria-checked', false); draw(); saveState(); };
+$('right').onclick = () => { state.flip = false; $('right').setAttribute('aria-checked', true); $('left').setAttribute('aria-checked', false); scheduleDraw(); saveState(); };
+$('left').onclick  = () => { state.flip = true;  $('left').setAttribute('aria-checked', true);  $('right').setAttribute('aria-checked', false); scheduleDraw(); saveState(); };
 radioKeys(document.querySelector('.seg'));
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => syncRoving(document.querySelector('.seg'))));
 $('q').value = state.q;
@@ -306,7 +307,7 @@ function draw() {
       card.querySelector('.nm').textContent = g.name;
       card.querySelector('.uc').textContent = g.own ? 'eigene Zählgeste' : 'wie ' + g.emoji;
       card.setAttribute('aria-label', `${g.name}${g.own ? '' : ', wie ' + g.emoji} – öffnen`);
-      card.onclick = () => openDlg(g);
+      card.onclick = (e) => openDlg(g, e.currentTarget);
       grid.appendChild(card);
     }
     fragment.appendChild(grid);
@@ -337,15 +338,23 @@ function fillDlg(g) {
     d.setAttribute('role', 'radio');
     d.setAttribute('aria-checked', String(!state.skin && state.tone === k));
     d.innerHTML = H.svg(g.id, { tone:k, flip:state.flip, decorative:true });
-    d.onclick = () => { state.tone = k; state.skin = null; syncTones(); draw(); saveState(); };
+    d.onclick = () => { state.tone = k; state.skin = null; syncTones(); scheduleDraw(); saveState(); };
     $('dTones').appendChild(d);
   }
   syncRoving($('dTones'));
   if (returnFocus) ($('dTones').querySelector('[aria-checked=true]') || $('dTones').firstElementChild)?.focus();
   $('dCode').textContent = htmlSnippet(g);
 }
-function openDlg(g) { state.cur = g; fillDlg(g); $('dlg').showModal(); }
+let dlgOpener = null;
+function openDlg(g, opener) { state.cur = g; dlgOpener = opener || document.activeElement; fillDlg(g); $('dlg').showModal(); }
 $('bClose').onclick = () => $('dlg').close();
+// Nach dem Schließen (Knopf oder Escape) zurück zum auslösenden Element: der Fokus darf nicht ins Leere fallen.
+$('dlg').addEventListener('close', () => {
+  const target = dlgOpener;
+  dlgOpener = null;
+  if (target && document.contains(target)) target.focus();
+  else $('q').focus();
+});
 
 function download(blob, name) {
   if (!blob) { toast('Export nicht möglich'); return; }
@@ -383,7 +392,7 @@ $('focusSearch').onclick = () => { $('q').focus(); window.scrollTo({ top: 0 }); 
 $('shuffleTone').onclick = () => {
   const keys = Object.keys(H.tones);
   state.tone = keys[(keys.indexOf(state.tone) + 1) % keys.length];
-  state.skin = null; syncTones(); draw(); saveState();
+  state.skin = null; syncTones(); scheduleDraw(); saveState();
 };
 $('backToLibrary').onclick = () => {
   $('gallery').scrollIntoView({ block:'start' });

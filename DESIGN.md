@@ -26,7 +26,7 @@ Rot steht immer zusammen mit Text oder Position, nie als einziges Signal. Projek
 
 SF Pro für alles. Nur Tageszahlen nutzen die schmale Variante (`Print.dayNumber`, `.width(.compressed)`, fett): 150 pt im Tageskopf (104 pt bei schmalem Fenster), 58 pt im nächsten Blatt, 30 pt in Kalender-Tagesköpfen, 18–22 pt in Wochenstreifen und Monatszellen. Uhrzeiten mit Tabellenziffern.
 
-Alle übrigen Größen kommen aus `TextSize` (`Sources/Theme.swift`): micro 10, caption 11, small 12, body 13, heading 15, title 20, display 24, page 28, hero 43. Kleiner als 10 pt wird nichts gesetzt.
+Alle übrigen Größen kommen aus `TextSize` (`Sources/Theme.swift`): micro 11, caption 12, small 13, body 13, heading 15, title 20, display 24, page 28, hero 43. Kleiner als 11 pt wird nichts gesetzt. Die Darstellungsoption skaliert alle Stufen bis 2×.
 
 ## Radien
 
