@@ -156,7 +156,9 @@ struct PlannerView: View {
             .background(Tone.backing)
         }
         .navigationSplitViewStyle(.balanced)
-        .id(textScale)
+        // Keine Identitätsänderung bei anderer Schriftgröße: Sheets und Editor-Entwürfe
+        // (z. B. GoalForm) hängen an diesem Teilbaum und dürfen nicht zurückgesetzt werden.
+        // Die Größe fließt über TextSize.factor in den nächsten Aufbau ein.
         .font(.system(size: TextSize.body))
         .foregroundStyle(Tone.ink)
         .background(Tone.backing)
