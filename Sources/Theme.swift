@@ -35,7 +35,7 @@ enum Tone {
 
     // Druckfarben
     static let blue = color(0x1F3FA8, 0x9DB6FF)
-    static let action = color(0x1F3FA8, 0x3A5BC7)
+    static let action = color(0x1F3FA8, 0x4A6BD8)
     static let wash = color(0xDCE2F4, 0x2A3560)
     static let red = color(0xC0231B, 0xFF7A6E)
     static let rust = red
@@ -58,7 +58,13 @@ enum Print {
 /// `factor` folgt der Darstellungsoption in „Darstellung › Schriftgröße“ (⌘+ / ⌘−).
 /// Alle Stufen werden mitgeskaliert, damit auch kleine Fristen und Quellen lesbar bleiben.
 enum TextSize {
-    static var factor: CGFloat = 1
+    static let defaultsKey = "takt.textScale"
+    /// Liest die gespeicherte Darstellungsgröße direkt aus den Einstellungen: kein veränderlicher
+    /// globaler Zustand, damit auch Sheets und spätere Aufbauten denselben Wert sehen.
+    static var factor: CGFloat {
+        let stored = UserDefaults.standard.double(forKey: defaultsKey)
+        return CGFloat(min(1.4, max(0.9, stored == 0 ? 1 : stored)))
+    }
     static func scaled(_ size: CGFloat) -> CGFloat { (size * factor).rounded() }
     static var micro: CGFloat { scaled(10) }
     static var caption: CGFloat { scaled(11) }
@@ -89,26 +95,41 @@ struct ActionStyle: ButtonStyle {
     var onBacking = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill: Color = onBacking ? (primary ? Tone.canvas : Tone.backingDeep) : (primary ? Tone.action : Tone.raised)
-        let text: Color = onBacking ? (primary ? Tone.blue : Tone.onBacking) : (primary ? .white : Tone.ink)
-        let stroke: Color = onBacking || primary ? .clear : Tone.line
-        return configuration.label
-            .font(.system(size: TextSize.small, weight: .semibold))
-            .padding(.horizontal, compact ? 10 : 14)
-            .frame(minHeight: compact ? 28 : 34)
-            .foregroundStyle(text)
-            .background(fill, in: RoundedRectangle(cornerRadius: Radius.control))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control).strokeBorder(stroke)
-            }
-            // Gedrückt wird die Fläche dunkler statt blasser: das liest sich als Antwort, nicht als „deaktiviert“.
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control)
-                    .fill(Color.black.opacity(configuration.isPressed ? 0.14 : 0))
-                    .allowsHitTesting(false)
-            }
-            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
-            .animation(reduceMotion ? nil : pressMotion, value: configuration.isPressed)
+        ActionBody(configuration: configuration, primary: primary, compact: compact, onBacking: onBacking)
+    }
+
+    private struct ActionBody: View {
+        var configuration: ButtonStyle.Configuration
+        var primary: Bool
+        var compact: Bool
+        var onBacking: Bool
+        @State private var hovered = false
+
+        var body: some View {
+            let fill: Color = onBacking ? (primary ? Tone.canvas : Tone.backingDeep) : (primary ? Tone.action : Tone.raised)
+            let text: Color = onBacking ? (primary ? Tone.blue : Tone.onBacking) : (primary ? .white : Tone.ink)
+            let stroke: Color = onBacking || primary ? .clear : Tone.line
+            // Hover und Drücken dunkeln die Fläche ab: der Knopf antwortet, bevor er gedrückt wird.
+            let shade = configuration.isPressed ? 0.14 : hovered ? 0.05 : 0
+            return configuration.label
+                .font(.system(size: TextSize.small, weight: .semibold))
+                .padding(.horizontal, compact ? 10 : 14)
+                .frame(minHeight: compact ? 28 : 34)
+                .foregroundStyle(text)
+                .background(fill, in: RoundedRectangle(cornerRadius: Radius.control))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.control).strokeBorder(stroke)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.control)
+                        .fill(Color.black.opacity(shade))
+                        .allowsHitTesting(false)
+                }
+                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
+                .animation(reduceMotion ? nil : pressMotion, value: configuration.isPressed)
+                .animation(reduceMotion ? nil : pressMotion, value: hovered)
+                .onHover { hovered = $0 }
+        }
     }
 }
 

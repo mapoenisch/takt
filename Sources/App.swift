@@ -71,7 +71,7 @@ struct PlannerView: View {
     @FocusState private var searchFocus: Bool
     @State private var selectedDay = plannerCalendar.startOfDay(for: .now)
     @AppStorage("takt.tornDay") private var tornDay: Double = 0
-    @AppStorage("takt.textScale") private var textScale: Double = 1
+    @AppStorage(TextSize.defaultsKey) private var textScale: Double = 1
     @State private var searchIndex: SearchIndex?
     @State private var tearing = false
     @State private var revealing = false
@@ -134,15 +134,15 @@ struct PlannerView: View {
             showShortcuts: { if sheet == nil { sheet = .shortcuts } },
             showDemo: store.isDemo ? nil : { store.showDemo(); navigate(.today) },
             sidebarVisible: columns != .detailOnly,
-            toggleSidebar: {
-                if reduceMotion { columns = columns == .detailOnly ? .all : .detailOnly }
-                else { withAnimation(.easeOut(duration: 0.18)) { columns = columns == .detailOnly ? .all : .detailOnly } }
-            }
+            // Tastaturinitiiert (⌃⌘S): ohne Animation umschalten. Der Klick auf den Knopf animiert selbst.
+            toggleSidebar: { columns = columns == .detailOnly ? .all : .detailOnly }
         )
     }
 
     var body: some View {
-        let _ = TextSize.factor = CGFloat(textScale)
+        // Liest die Darstellungsgröße, damit eine Änderung diesen Baum neu aufbaut.
+        // Die Schriftstufen selbst lesen den gespeicherten Wert in `TextSize.factor`.
+        let _ = textScale
         NavigationSplitView(columnVisibility: $columns) {
             sidebar
                 .frame(minWidth: 206, idealWidth: 220)
@@ -427,7 +427,7 @@ struct PlannerView: View {
                     Text(Destination.sources.title).fontWeight(active ? .bold : .medium).lineLimit(1)
                     Spacer(minLength: 3)
                 }
-                .frame(height: 34)
+                .frame(minHeight: 34)
                 .padding(.horizontal, 9)
                 .foregroundStyle(Tone.onBacking)
             }
@@ -485,7 +485,7 @@ struct PlannerView: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(height: 26)
+        .frame(minHeight: 26)
         .foregroundStyle(Tone.onBacking)
         .contentShape(Rectangle())
         .tag(item)
@@ -525,7 +525,7 @@ struct PlannerView: View {
             }
             .padding(.horizontal, 10)
             .frame(minWidth: 105, idealWidth: 240, maxWidth: 240)
-            .frame(height: 33)
+            .frame(minHeight: 33)
             .foregroundStyle(Tone.ink)
             .background(Tone.canvas, in: RoundedRectangle(cornerRadius: Radius.control))
             .overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(searchFocus ? Tone.onBacking : .clear, lineWidth: 2) }
@@ -582,7 +582,7 @@ struct PlannerView: View {
                     .tracking(-2)
                     .foregroundStyle(sunday ? Tone.red : Tone.ink)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(displayDate(day, "EEEE")).font(.system(size: compact ? 20 : 30, weight: .bold)).tracking(-0.6)
+                    Text(displayDate(day, "EEEE")).font(.system(size: TextSize.scaled(compact ? 20 : 30), weight: .bold)).tracking(-0.6)
                         .foregroundStyle(sunday ? Tone.red : Tone.ink)
                     Text("\(displayDate(day, "MMMM yyyy")) · KW \(calendar.component(.weekOfYear, from: day))")
                         .font(.system(size: compact ? TextSize.small : TextSize.heading, weight: .medium)).foregroundStyle(Tone.muted)
@@ -794,7 +794,7 @@ struct PlannerView: View {
                         HStack(spacing: 7) {
                             Image(systemName: showCompleted ? "chevron.down" : "chevron.right").font(.system(size: TextSize.micro, weight: .semibold))
                             Text("\(done.count) heute erledigt").font(.system(size: TextSize.small, weight: .medium))
-                        }.foregroundStyle(Tone.muted).padding(.horizontal, 8).frame(height: 32)
+                        }.foregroundStyle(Tone.muted).padding(.horizontal, 8).frame(minHeight: 32)
                     }.buttonStyle(RowStyle())
                     if showCompleted { entryList(done) }
                 }
@@ -1239,7 +1239,7 @@ struct PlannerView: View {
         Button(action: action) {
             Label(title, systemImage: "plus")
                 .font(.system(size: TextSize.small, weight: .medium)).foregroundStyle(Tone.blue)
-                .padding(.horizontal, 8).frame(height: 32)
+                .padding(.horizontal, 8).frame(minHeight: 32)
         }.buttonStyle(RowStyle())
     }
 
@@ -1289,7 +1289,7 @@ extension PlannerView {
                         .monospacedDigit()
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 32)
+                .frame(minHeight: 32)
                 .background(Tone.wash.opacity(0.45), in: RoundedRectangle(cornerRadius: Radius.control))
             }
             .buttonStyle(RowStyle())

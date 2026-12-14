@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin:0; width:1200px; height:630px; overflow:hidden; }
+  body { background:#1f1f23; color:#ececf1; font-family:system-ui, -apple-system, "Segoe UI", sans-serif;
+         box-sizing:border-box; height:630px; padding:80px; display:flex; align-items:center; gap:60px; }
+  .text { flex:1 1 auto; }
+  .kicker { color:#ffc93c; font-size:26px; letter-spacing:.12em; text-transform:uppercase; margin:0 0 18px; }
+  h1 { font-size:72px; line-height:1.05; margin:0 0 22px; letter-spacing:-1px; }
+  p { font-size:30px; line-height:1.35; color:#b6b6c2; margin:0; max-width:620px; }
+  .art { flex:0 0 auto; background:#323239; border-radius:44px; padding:40px; }
+  .art hand-emoji { display:block; width:300px; height:300px; }
+</style>
+<script src="hand-emoji.js"></script>
+</head>
+<body>
+  <div class="text">
+    <p class="kicker">Hand-Emoji-Bibliothek</p>
+    <h1>Gesten in Hautton, Größe und Handrichtung.</h1>
+    <p>Ansehen, kopieren, als SVG oder PNG exportieren.</p>
+  </div>
+  <div class="art"><hand-emoji name="waving-hand" tone="medium"></hand-emoji></div>
+</body>
+</html>
