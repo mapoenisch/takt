@@ -3,10 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1f1f23">
+<meta name="description" content="Hand-Emoji-Bibliothek: Gesten in Hautton, Größe und Handrichtung ansehen, kopieren und als SVG oder PNG exportieren.">
+<meta property="og:title" content="Meine Hand-Emoji-Bibliothek">
+<meta property="og:description" content="Gesten in Hautton, Größe und Handrichtung ansehen, kopieren und als SVG oder PNG exportieren.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='56'%3E%E2%9C%8B%3C/text%3E%3C/svg%3E">
 <title>Meine Hand-Emoji-Bibliothek</title>
 <script src="hand-emoji.js"></script>
 <style>
-  :root { --bg:#1f1f23; --panel:#2a2a30; --card:#323239; --text:#ececf1; --muted:#9a9aa6; --accent:#ffc93c; --r:14px; }
+  :root { color-scheme:dark; --bg:#1f1f23; --panel:#2a2a30; --card:#323239; --text:#ececf1; --muted:#b6b6c2; --accent:#ffc93c; --r:14px; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
   header { padding:28px 32px 8px; }
@@ -14,26 +22,33 @@
   header p { margin:4px 0 0; color:var(--muted); }
   .bar { position:sticky; top:0; z-index:5; background:rgba(31,31,35,.94); backdrop-filter:blur(8px);
          padding:14px 32px; display:flex; flex-wrap:wrap; gap:18px 28px; align-items:center; border-bottom:1px solid #34343c; }
-  .grp { display:flex; align-items:center; gap:8px; }
-  .grp > span { color:var(--muted); font-size:13px; }
+  .grp { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .grp > span, .grp > label { color:var(--muted); font-size:13px; }
   .tone { width:30px; height:30px; border-radius:50%; border:2px solid transparent; cursor:pointer; padding:0; }
-  .tone[aria-pressed=true] { border-color:#fff; box-shadow:0 0 0 2px var(--bg) inset; }
+  .tone[aria-checked=true] { border-color:#fff; box-shadow:0 0 0 2px var(--bg) inset; }
   input[type=color] { width:30px; height:30px; border:none; background:none; padding:0; cursor:pointer; }
-  input[type=search] { background:var(--panel); border:1px solid #3c3c45; color:var(--text); border-radius:10px; padding:8px 12px; width:220px; font:inherit; }
-  input[type=range] { width:140px; accent-color:var(--accent); }
+  input[type=search] { background:var(--panel); border:1px solid #3c3c45; color:var(--text); border-radius:10px; padding:8px 12px; width:220px; max-width:100%; font:inherit; }
+  input[type=range] { width:140px; height:44px; accent-color:var(--accent); }
   .seg button, .chip { background:var(--panel); color:var(--text); border:1px solid #3c3c45; padding:6px 12px; cursor:pointer; font:inherit; font-size:13px; }
   .seg button:first-child { border-radius:9px 0 0 9px; } .seg button:last-child { border-radius:0 9px 9px 0; border-left:none; }
-  .seg button[aria-pressed=true], .chip[aria-pressed=true] { background:var(--accent); color:#222; border-color:var(--accent); }
+  .seg button[aria-checked=true], .chip[aria-checked=true] { background:var(--accent); color:#222; border-color:var(--accent); }
   .chips { display:flex; gap:6px; flex-wrap:wrap; padding:16px 32px 0; }
   .chip { border-radius:999px; }
   main { padding:16px 32px 40px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(var(--cell,150px),1fr)); gap:12px; }
-  .card { background:var(--card); border-radius:var(--r); padding:14px 10px 10px; text-align:center; cursor:pointer; border:1px solid transparent; transition:border-color .15s, transform .15s; }
-  .card:hover { border-color:#55555f; transform:translateY(-2px); }
+  .grid { display:flex; flex-wrap:wrap; gap:12px; }
+  .card { display:block; flex:1 1 var(--cell,150px); min-width:130px; max-width:100%; background:var(--card); color:inherit; font:inherit; border-radius:var(--r); padding:14px 10px 10px; text-align:center; cursor:pointer; border:1px solid transparent; transition:border-color .15s, transform .15s; }
   .card .pic { display:flex; justify-content:center; align-items:center; height:var(--size,80px); }
   .card .pic svg { width:var(--size,80px); height:var(--size,80px); }
   .card .nm { font-size:13px; margin-top:8px; }
   .card .uc { font-size:12px; color:var(--muted); }
+  @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+    .card:hover { border-color:#55555f; transform:translateY(-2px); }
+  }
+  .card:focus-visible { border-color:#fff; }
+  @media (prefers-reduced-motion:reduce) {
+    .card, .toast { transition:none; }
+  }
+  .card:active { transform:scale(.98); }
   h2 { font-size:15px; color:var(--muted); font-weight:600; margin:26px 0 10px; }
   dialog { background:var(--panel); color:var(--text); border:1px solid #44444e; border-radius:18px; padding:24px; width:min(620px,94vw); }
   dialog::backdrop { background:rgba(0,0,0,.6); }
@@ -42,10 +57,14 @@
   .dtop .dn { margin:0 0 4px; font-size:20px; }
   .dtop code { color:var(--accent); }
   .tones-row { display:flex; gap:8px; margin:18px 0; flex-wrap:wrap; }
-  .tones-row div svg { width:56px; height:56px; background:var(--card); border-radius:12px; padding:4px; }
-  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .tones-row button { background:none; border:2px solid transparent; border-radius:12px; padding:4px; cursor:pointer; }
+  .tones-row button[aria-checked=true] { border-color:var(--accent); }
+  .tones-row button svg { width:56px; height:56px; background:var(--card); border-radius:12px; display:block; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .btn { background:var(--card); color:var(--text); border:1px solid #4a4a55; border-radius:10px; padding:8px 14px; cursor:pointer; font:inherit; font-size:14px; }
+  .btn:hover { background:#3b3b45; border-color:#5c5c68; }
   .btn.pri { background:var(--accent); color:#222; border-color:var(--accent); font-weight:600; }
+  .btn.pri:hover { background:#ffd563; }
   pre { background:#18181b; padding:12px; border-radius:10px; overflow:auto; font-size:12.5px; margin:14px 0 0; }
   .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#fff; color:#222; padding:8px 16px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.on { opacity:1; }
@@ -53,108 +72,210 @@
   .help .ht { margin:0 0 6px; color:var(--text); }
   .help code { color:var(--accent); }
   .demo { font-size:18px; line-height:1.8; } .demo b { font-size:32px; line-height:1.5; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+  .skip { position:absolute; left:8px; top:-60px; z-index:20; background:var(--accent); color:#222; padding:8px 14px; border-radius:8px; font-weight:600; }
+  .skip:focus { top:8px; }
+  .listTools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 10px; }
+  .listTools .toolsArt { font-size:28px; line-height:1; }
+  .help .fine { color:var(--muted); font-size:13px; }
+  @media (pointer:coarse), (max-width:520px) {
+    .tone, input[type=color] { width:44px; height:44px; }
+    .chip, .seg button, input[type=search], .btn { min-height:44px; }
+    input[type=range] { height:44px; }
+  }
+  :focus-visible { outline:2px solid #fff; outline-offset:2px; }
+  .tone:focus-visible, .chip:focus-visible, .seg button:focus-visible { outline-offset:3px; }
+  #gallery { padding-bottom:8px; }
+  @media (max-width:520px) {
+    .bar { position:static; }
+    header, .bar, main, .chips { padding-left:16px; padding-right:16px; }
+    header { padding-top:16px; }
+    h1 { font-size:22px; }
+    header p { font-size:14px; }
+    input[type=search] { width:100%; }
+  }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
 <header>
-  <h1><hand-emoji name="waving-hand"></hand-emoji> Meine Hand-Emoji-Bibliothek</h1>
+  <h1><hand-emoji name="waving-hand" aria-hidden="true"></hand-emoji> Meine Hand-Emoji-Bibliothek</h1>
   <p>Klick auf eine Geste: kopieren oder als SVG/PNG speichern. Hautton, Größe und Hand (links/rechts) wirken auf alle.</p>
 </header>
 
 <div class="bar">
-  <div class="grp"><span>Hautton</span><div id="tones" class="grp"></div>
-    <input type="color" id="custom" value="#d9a066" title="Eigener Farbton"></div>
-  <div class="grp"><span>Größe</span><input type="range" id="size" min="24" max="160" value="80"><span id="sizeVal">80 px</span></div>
-  <div class="grp"><span>Hand</span><div class="seg"><button id="right" aria-pressed="true">Rechts</button><button id="left" aria-pressed="false">Links</button></div></div>
-  <div class="grp"><input type="search" id="q" placeholder="Suchen (z. B. daumen, ok, 👍)"></div>
+  <div class="grp"><span id="toneLabel">Hautton</span><div id="tones" class="grp" role="radiogroup" aria-labelledby="toneLabel"></div>
+    <label for="custom">Eigen</label>
+    <input type="color" id="custom" value="#d9a066" aria-label="Eigener Hautton"></div>
+  <div class="grp"><label for="size">Größe</label><input type="range" id="size" min="24" max="160" value="80"><output id="sizeVal" for="size">80 px</output></div>
+  <div class="grp"><span id="handLabel">Hand</span><div class="seg" role="radiogroup" aria-labelledby="handLabel"><button id="right" role="radio" aria-checked="true">Rechts</button><button id="left" role="radio" aria-checked="false">Links</button></div></div>
+  <div class="grp"><label for="q">Suche</label><input type="search" id="q" placeholder="daumen, ok, 👍"></div>
 </div>
 
-<div class="chips" id="chips"></div>
-<main>
-  <div id="list"></div>
+<div class="chips" id="chips" role="radiogroup" aria-label="Kategorie"></div>
+<main id="main">
+  <p id="count" class="sr-only" role="status" aria-live="polite"></p>
+  <div id="list">
+    <div class="listTools">
+      <hand-emoji name="waving-hand" aria-hidden="true" class="toolsArt"></hand-emoji>
+      <button class="btn" type="button" id="focusSearch">Gesten durchsuchen</button>
+      <button class="btn" type="button" id="shuffleTone">Hautton wechseln</button>
+    </div>
+    <div id="gallery"></div>
+  </div>
 
-  <section class="help">
-    <h2 class="ht">So nutzt du die Emojis</h2>
+  <section class="help" aria-labelledby="helpTitle">
+    <h2 class="ht" id="helpTitle">So nutzt du die Emojis</h2>
     <p class="demo">Im Text, Größe folgt der Schrift: Super gemacht <hand-emoji name="thumbs-up" tone="medium-light"></hand-emoji> –
       <b>groß <hand-emoji name="victory-hand" tone="dark"></hand-emoji></b></p>
     <p><b>1. Auf Webseiten / in HTML:</b> <code>hand-emoji.js</code> einbinden und <code>&lt;hand-emoji name="ok" tone="medium"&gt;&lt;/hand-emoji&gt;</code> schreiben.
       Größe über <code>font-size</code> oder <code>size="48px"</code>, Hautton über <code>tone</code> oder <code>skin="#c08a5b"</code>, linke Hand mit <code>flip</code>.</p>
     <p><b>2. In Word, PowerPoint, Notion, Canva, Slack:</b> Geste anklicken → <i>PNG speichern</i> (scharf bis 512 px) oder <i>SVG speichern</i> (beliebig skalierbar) und als Bild einfügen.</p>
     <p><b>3. Als Slack-/Teams-Emoji:</b> PNG in 128 px speichern und dort als „eigenes Emoji“ hochladen, z. B. als <code>:daumen-hoch-mittel:</code>.</p>
-    <p style="color:var(--muted);font-size:13px">Standard-Gesten: Google Noto Emoji (Apache-2.0 / SIL OFL 1.1). Zählgesten Eins/Zwei/Drei: mit Gemini (KI) erzeugt und im Noto-Stil vektorisiert. Neu bauen: <code>node quellen/build.mjs</code></p>
+    <p class="fine">Standard-Gesten: Google Noto Emoji (Apache-2.0 / SIL OFL 1.1). Zählgesten Eins/Zwei/Drei: mit Gemini (KI) erzeugt und im Noto-Stil vektorisiert. Neu bauen: <code>node quellen/build.mjs</code></p>
+    <p><button class="btn" type="button" id="backToLibrary">Zur Bibliothek</button></p>
   </section>
 </main>
 
-<dialog id="dlg">
+<dialog id="dlg" aria-labelledby="dName">
   <div class="dtop">
     <div class="big" id="dBig"></div>
     <div><h2 id="dName" class="dn"></h2><div>ID: <code id="dId"></code></div><div id="dUc" style="color:var(--muted)"></div></div>
   </div>
-  <div class="tones-row" id="dTones"></div>
+  <div class="tones-row" id="dTones" role="radiogroup" aria-label="Hautton für diese Geste"></div>
   <div class="btns">
     <button class="btn pri" id="bPng">PNG speichern</button>
-    <select class="btn" id="pngSize"><option>64</option><option>128</option><option selected>256</option><option>512</option></select>
+    <label for="pngSize" class="sr-only">PNG-Größe in Pixeln</label>
+    <select class="btn" id="pngSize" aria-label="PNG-Größe in Pixeln">
+      <option value="64">64 px</option><option value="128">128 px</option><option value="256" selected>256 px</option><option value="512">512 px</option>
+    </select>
     <button class="btn" id="bSvg">SVG speichern</button>
     <button class="btn" id="bCopySvg">SVG kopieren</button>
     <button class="btn" id="bCopyHtml">HTML kopieren</button>
     <button class="btn" id="bClose" style="margin-left:auto">Schließen</button>
   </div>
-  <pre id="dCode"></pre>
+  <pre id="dCode" tabindex="0"></pre>
 </dialog>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const H = window.HandEmoji;
 const state = { tone:'default', skin:null, size:80, flip:false, cat:'Alle', q:'', cur:null };
 const $ = (id) => document.getElementById(id);
 const opts = () => state.skin ? { skin:state.skin, flip:state.flip } : { tone:state.tone, flip:state.flip };
-const toast = (t) => { const e=$('toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'),1400); };
-const fileName = (g) => `hand-${g.id}-${state.skin ? 'eigen' : state.tone}${state.flip ? '-links' : ''}`;
+
+let toastTimer;
+function toast(text) {
+  const el = $('toast');
+  clearTimeout(toastTimer);
+  el.textContent = text;
+  el.classList.add('on');
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1600);
+}
+
+function fileName(g) { return `hand-${g.id}-${state.skin ? 'eigen' : state.tone}${state.flip ? '-links' : ''}`; }
+
+// Filterzustand teilen und beim Neuladen wiederherstellen.
+function saveState() {
+  const p = new URLSearchParams();
+  if (state.tone !== 'default') p.set('ton', state.tone);
+  if (state.skin) p.set('farbe', state.skin);
+  if (state.size !== 80) p.set('grosse', state.size);
+  if (state.flip) p.set('hand', 'links');
+  if (state.cat !== 'Alle') p.set('kat', state.cat);
+  if (state.q) p.set('q', state.q);
+  const hash = p.toString();
+  try { localStorage.setItem('handEmojiState', hash); } catch (error) {}
+  try { history.replaceState(null, '', hash ? '#' + hash : location.pathname + location.search); } catch (error) {}
+}
+function loadState() {
+  let raw = location.hash.slice(1);
+  if (!raw) { try { raw = localStorage.getItem('handEmojiState') || ''; } catch (error) {} }
+  const p = new URLSearchParams(raw);
+  if (p.get('ton')) state.tone = p.get('ton');
+  if (p.get('farbe')) state.skin = p.get('farbe');
+  if (p.get('grosse')) state.size = Math.min(160, Math.max(24, +p.get('grosse')));
+  if (p.get('hand') === 'links') state.flip = true;
+  if (p.get('kat')) state.cat = p.get('kat');
+  if (p.get('q')) state.q = p.get('q');
+}
 
 // Hautton-Knöpfe
 for (const [k, t] of Object.entries(H.tones)) {
   const b = document.createElement('button');
-  b.className = 'tone'; b.style.background = t.swatch; b.title = t.name; b.dataset.k = k;
-  b.setAttribute('aria-pressed', k === state.tone);
-  b.onclick = () => { state.tone = k; state.skin = null; syncTones(); draw(); };
+  b.type = 'button'; b.className = 'tone'; b.style.background = t.swatch;
+  b.title = t.name; b.setAttribute('aria-label', t.name); b.dataset.k = k;
+  b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === state.tone));
+  b.onclick = () => { state.tone = k; state.skin = null; syncTones(); draw(); saveState(); };
   $('tones').appendChild(b);
 }
-function syncTones(){ document.querySelectorAll('.tone').forEach(b => b.setAttribute('aria-pressed', !state.skin && b.dataset.k === state.tone)); }
-$('custom').oninput = (e) => { state.skin = e.target.value; syncTones(); draw(); };
-$('size').oninput = (e) => { state.size = +e.target.value; $('sizeVal').textContent = state.size + ' px';
+function syncTones() { document.querySelectorAll('.tone').forEach(b => b.setAttribute('aria-checked', String(!state.skin && b.dataset.k === state.tone))); }
+loadState();
+$('custom').value = state.skin || '#d9a066';
+$('custom').oninput = (e) => { state.skin = e.target.value; syncTones(); draw(); saveState(); };
+$('size').value = state.size;
+$('sizeVal').textContent = state.size + ' px';
+document.documentElement.style.setProperty('--size', state.size + 'px');
+document.documentElement.style.setProperty('--cell', Math.max(130, state.size + 50) + 'px');
+$('size').oninput = (e) => {
+  state.size = +e.target.value; $('sizeVal').textContent = state.size + ' px';
   document.documentElement.style.setProperty('--size', state.size + 'px');
-  document.documentElement.style.setProperty('--cell', Math.max(130, state.size + 50) + 'px'); };
-$('right').onclick = () => { state.flip=false; $('right').setAttribute('aria-pressed',true); $('left').setAttribute('aria-pressed',false); draw(); };
-$('left').onclick  = () => { state.flip=true;  $('left').setAttribute('aria-pressed',true);  $('right').setAttribute('aria-pressed',false); draw(); };
-$('q').oninput = (e) => { state.q = e.target.value.trim().toLowerCase(); draw(); };
+  document.documentElement.style.setProperty('--cell', Math.max(130, state.size + 50) + 'px');
+  saveState();
+};
+$('right').setAttribute('aria-checked', String(!state.flip));
+$('left').setAttribute('aria-checked', String(state.flip));
+$('right').onclick = () => { state.flip = false; $('right').setAttribute('aria-checked', true); $('left').setAttribute('aria-checked', false); draw(); saveState(); };
+$('left').onclick  = () => { state.flip = true;  $('left').setAttribute('aria-checked', true);  $('right').setAttribute('aria-checked', false); draw(); saveState(); };
+$('q').value = state.q;
+$('q').oninput = (e) => { state.q = e.target.value.trim().toLowerCase(); scheduleDraw(); saveState(); };
 
 // Kategorien
 const cats = ['Alle', ...new Set(H.gestures.map(g => g.cat))];
-cats.forEach(c => { const b=document.createElement('button'); b.className='chip'; b.textContent=c;
-  b.onclick=()=>{ state.cat=c; document.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed', x.textContent===c)); draw(); };
-  b.setAttribute('aria-pressed', c==='Alle'); $('chips').appendChild(b); });
+cats.forEach(c => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.textContent = c;
+  b.onclick = () => { state.cat = c; document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-checked', String(x.textContent === c))); draw(); saveState(); };
+  b.setAttribute('role', 'radio');
+  b.setAttribute('aria-checked', String(c === state.cat));
+  $('chips').appendChild(b);
+});
+
+let drawFrame;
+function scheduleDraw() {
+  cancelAnimationFrame(drawFrame);
+  drawFrame = requestAnimationFrame(draw);
+}
 
 function draw() {
-  const list = $('list'); list.replaceChildren();
-  const match = (g) => (state.cat==='Alle' || g.cat===state.cat) &&
-    (!state.q || (g.name+' '+g.id+' '+g.tags+' '+g.emoji).toLowerCase().includes(state.q));
+  const list = $('gallery');
+  const fragment = document.createDocumentFragment();
+  const match = (g) => (state.cat === 'Alle' || g.cat === state.cat) &&
+    (!state.q || (g.name + ' ' + g.id + ' ' + g.tags + ' ' + g.emoji).toLowerCase().includes(state.q));
+  let total = 0;
   for (const c of cats.slice(1)) {
-    const items = H.gestures.filter(g => g.cat===c && match(g));
+    const items = H.gestures.filter(g => g.cat === c && match(g));
     if (!items.length) continue;
-    const h = document.createElement('h2'); h.textContent = `${c} (${items.length})`; list.appendChild(h);
+    total += items.length;
+    const h = document.createElement('h2'); h.textContent = `${c} (${items.length})`; fragment.appendChild(h);
     const grid = document.createElement('div'); grid.className = 'grid';
     for (const g of items) {
-      const card = document.createElement('div'); card.className = 'card'; card.tabIndex = 0;
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'card';
       card.innerHTML = `<div class="pic">${H.svg(g.id, opts())}</div><div class="nm"></div><div class="uc"></div>`;
       card.querySelector('.nm').textContent = g.name;
       card.querySelector('.uc').textContent = g.own ? 'eigene Zählgeste' : 'wie ' + g.emoji;
+      card.setAttribute('aria-label', `${g.name}${g.own ? '' : ', wie ' + g.emoji} – öffnen`);
       card.onclick = () => openDlg(g);
-      card.onkeydown = (e) => { if (e.key==='Enter') openDlg(g); };
       grid.appendChild(card);
     }
-    list.appendChild(grid);
+    fragment.appendChild(grid);
   }
-  if (!list.children.length) list.textContent = 'Keine Geste gefunden.';
+  list.replaceChildren(fragment);
+  if (!total) {
+    const p = document.createElement('p'); p.textContent = 'Keine Geste gefunden.'; list.appendChild(p);
+  }
+  $('count').textContent = total ? `${total} Gesten angezeigt` : 'Keine Geste gefunden.';
   if (state.cur && $('dlg').open) fillDlg(state.cur);
 }
 
@@ -168,9 +289,13 @@ function fillDlg(g) {
   $('dUc').textContent = (g.own ? 'Eigene Geste (kein Standard-Emoji)' : 'Entspricht dem Standard-Emoji ' + g.emoji) + (g.tones ? '' : ' · ohne Hauttöne');
   $('dTones').replaceChildren();
   for (const [k, t] of Object.entries(g.tones ? H.tones : {})) {
-    const d = document.createElement('div'); d.title = t.name; d.style.cursor='pointer';
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.title = t.name; d.setAttribute('aria-label', t.name);
+    d.setAttribute('role', 'radio');
+    d.setAttribute('aria-checked', String(!state.skin && state.tone === k));
     d.innerHTML = H.svg(g.id, { tone:k, flip:state.flip });
-    d.onclick = () => { state.tone=k; state.skin=null; syncTones(); draw(); };
+    d.onclick = () => { state.tone = k; state.skin = null; syncTones(); draw(); saveState(); };
     $('dTones').appendChild(d);
   }
   $('dCode').textContent = htmlSnippet(g);
@@ -178,17 +303,46 @@ function fillDlg(g) {
 function openDlg(g) { state.cur = g; fillDlg(g); $('dlg').showModal(); }
 $('bClose').onclick = () => $('dlg').close();
 
-function download(blob, name) { const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
-$('bSvg').onclick = () => { const g=state.cur; download(new Blob([H.svg(g.id, opts())],{type:'image/svg+xml'}), fileName(g)+'.svg'); };
-$('bCopySvg').onclick = async () => { await navigator.clipboard.writeText(H.svg(state.cur.id, opts())); toast('SVG kopiert'); };
-$('bCopyHtml').onclick = async () => { await navigator.clipboard.writeText(htmlSnippet(state.cur)); toast('HTML kopiert'); };
+function download(blob, name) {
+  if (!blob) { toast('Export nicht möglich'); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(label + ' kopiert');
+  } catch (error) {
+    const field = $('dCode');
+    field.textContent = text;
+    field.focus();
+    field.select?.();
+    toast('Kopieren nicht möglich – Text unten markieren');
+  }
+}
+$('bSvg').onclick = () => { const g = state.cur; download(new Blob([H.svg(g.id, opts())], { type:'image/svg+xml' }), fileName(g) + '.svg'); };
+$('bCopySvg').onclick = () => copyText(H.svg(state.cur.id, opts()), 'SVG');
+$('bCopyHtml').onclick = () => copyText(htmlSnippet(state.cur), 'HTML');
 $('bPng').onclick = () => {
   const g = state.cur, px = +$('pngSize').value;
   const img = new Image();
-  img.onload = () => { const c=document.createElement('canvas'); c.width=c.height=px;
-    c.getContext('2d').drawImage(img,0,0,px,px); c.toBlob(b => download(b, `${fileName(g)}-${px}.png`)); };
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = c.height = px;
+    c.getContext('2d').drawImage(img, 0, 0, px, px);
+    c.toBlob(b => download(b, `${fileName(g)}-${px}.png`), 'image/png');
+  };
+  img.onerror = () => toast('PNG konnte nicht erzeugt werden');
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(H.svg(g.id, { ...opts(), size:px }));
 };
+$('focusSearch').onclick = () => { $('q').focus(); window.scrollTo({ top: 0 }); };
+$('shuffleTone').onclick = () => {
+  const keys = Object.keys(H.tones);
+  state.tone = keys[(keys.indexOf(state.tone) + 1) % keys.length];
+  state.skin = null; syncTones(); draw(); saveState();
+};
+$('backToLibrary').onclick = () => { window.scrollTo({ top: 0 }); $('q').focus(); };
+syncTones();
 draw();
 </script>
 </body>

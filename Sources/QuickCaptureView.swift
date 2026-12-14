@@ -45,8 +45,14 @@ struct QuickCaptureView: View {
                 Text("Zum Beispiel: Jobcenter-Unterlagen morgen um 10 Uhr")
                     .foregroundStyle(Tone.muted)
             } else if invalid {
-                Label("Das Datum oder die Uhrzeit ist ungültig.", systemImage: "exclamationmark.circle")
-                    .foregroundStyle(Tone.rust)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Datum oder Uhrzeit nicht erkannt – gültig sind z. B. „morgen 10:00“, „Fr 14:30“ oder „24.12.“.",
+                          systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Tone.rust)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Datum eingeben …") { choose(date ?? .now, timed: false) }
+                        .buttonStyle(ActionStyle(compact: true))
+                }
             } else if rawTitle != title {
                 LabeledContent("Titel", value: title)
             }

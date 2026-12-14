@@ -48,20 +48,27 @@ enum Tone {
 
 /// Schriftstufen: schmale SF-Variante nur für Tageszahlen, sonst SF Pro.
 enum Print {
-    static func dayNumber(_ size: CGFloat) -> Font { .system(size: size, weight: .bold).width(.compressed) }
+    static func dayNumber(_ size: CGFloat) -> Font {
+        .system(size: TextSize.scaled(size), weight: .bold).width(.compressed)
+    }
 }
 
 /// Die Schriftskala. Unter `micro` (10 pt) wird nichts gesetzt; Tageszahlen laufen über `Print`.
+///
+/// `factor` folgt der Darstellungsoption in „Darstellung › Schriftgröße“ (⌘+ / ⌘−).
+/// Alle Stufen werden mitgeskaliert, damit auch kleine Fristen und Quellen lesbar bleiben.
 enum TextSize {
-    static let micro: CGFloat = 10
-    static let caption: CGFloat = 11
-    static let small: CGFloat = 12
-    static let body: CGFloat = 13
-    static let heading: CGFloat = 15
-    static let title: CGFloat = 20
-    static let display: CGFloat = 24
-    static let page: CGFloat = 28
-    static let hero: CGFloat = 43
+    static var factor: CGFloat = 1
+    static func scaled(_ size: CGFloat) -> CGFloat { (size * factor).rounded() }
+    static var micro: CGFloat { scaled(10) }
+    static var caption: CGFloat { scaled(11) }
+    static var small: CGFloat { scaled(12) }
+    static var body: CGFloat { scaled(13) }
+    static var heading: CGFloat { scaled(15) }
+    static var title: CGFloat { scaled(20) }
+    static var display: CGFloat { scaled(24) }
+    static var page: CGFloat { scaled(28) }
+    static var hero: CGFloat { scaled(43) }
 }
 
 /// Die Eckenradien: Etiketten und Blattkanten, Bedienelemente, Karten.
@@ -72,7 +79,9 @@ enum Radius {
 }
 
 /// Kurze Druckantwort für alle eigenen Knöpfe: kaum sichtbares Eindrücken, schnell zurück.
+/// Bei „Bewegung reduzieren“ bleibt nur die Farbantwort.
 private let pressMotion = Animation.easeOut(duration: 0.12)
+private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
 struct ActionStyle: ButtonStyle {
     var primary = false
@@ -98,8 +107,8 @@ struct ActionStyle: ButtonStyle {
                     .fill(Color.black.opacity(configuration.isPressed ? 0.14 : 0))
                     .allowsHitTesting(false)
             }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(pressMotion, value: configuration.isPressed)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
+            .animation(reduceMotion ? nil : pressMotion, value: configuration.isPressed)
     }
 }
 

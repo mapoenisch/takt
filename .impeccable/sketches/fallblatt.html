@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Takt · Fallblattanzeiger (Skizze)</title>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#141414"><title>Takt · Fallblattanzeiger (Skizze)</title>
 <style>
-:root{--klappe:#141414;--schrift:#F2F2F0;--bern:#F2A900;--rot:#B3372F;--stahl:#3A3D42;--rahmen:#26282C}
+:root{--klappe:#141414;--schrift:#F2F2F0;--bern:#F2A900;--rot:#B3372F;--stahl:#3A3D42;--rahmen:#26282C;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
+.skip{position:absolute;left:8px;top:-60px;z-index:9;background:var(--bern);color:#141414;padding:8px 14px;border-radius:6px;font-weight:700}
+.skip:focus{top:8px}
 body{width:1440px;height:900px;background:var(--rahmen);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--schrift);display:grid;grid-template-columns:200px 1fr 360px;overflow:hidden}
 .cond{font-family:"Helvetica Neue",sans-serif;font-stretch:condensed;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
 nav{padding:26px 14px;border-right:1px solid #33363B;position:relative}
@@ -34,27 +36,37 @@ aside{padding:26px 28px 0 0}
 .ein small{display:block;font-size:11px;color:#A6A9AF;margin-bottom:3px}
 .ein b{font-size:15px;font-weight:600;line-height:1.3;display:block}
 .ein.vorn{outline:2px solid var(--bern)}
-.knopf{display:inline-block;margin-top:10px;background:var(--bern);color:#141414;font-weight:700;padding:7px 14px;border-radius:3px;margin-right:6px}
+.knopf{display:inline-block;margin-top:10px;background:var(--bern);color:#141414;border:0;font:inherit;font-weight:700;padding:7px 14px;border-radius:3px;margin-right:6px;cursor:pointer}
 .knopf.leer{background:none;color:var(--schrift);border:1px solid #5A5D63}
+:focus-visible{outline:2px solid var(--bern);outline-offset:2px}
+@media (max-width:900px){
+ body{width:auto;height:auto;min-height:100vh;display:block;overflow:auto}
+ nav{padding:16px}
+ main{padding:16px}
+ .tafel{height:auto}
+ .tkopf{flex-wrap:wrap}
+ .tkopf h1{font-size:32px}
+ .tkopf .uhr{font-size:28px;margin-left:0}
+ .sp{display:none}
+ .reihe{grid-template-columns:70px 1fr;gap:4px}
+ .reihe > div{height:auto;min-height:44px;font-size:17px}
+ .reihe > div:nth-child(n+3){display:none}
+ aside{padding:16px}
+}
 </style></head><body>
-<nav>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<nav aria-label="Hauptnavigation">
  <div class="marke cond">Takt</div>
- <a class="an" href="#">Heute</a><a href="#">Eingang</a><a href="#">Demnächst</a><a href="#">Woche</a><a href="#">Ankunft · 7</a><a href="#">Dateien</a><a href="#">Erledigt</a>
+ <a class="an" href="#main" aria-current="page">Heute</a><a href="#main">Eingang</a><a href="#main">Demnächst</a><a href="#main">Woche</a><a href="#main">Ankunft · 7</a><a href="#main">Dateien</a><a href="#main">Erledigt</a>
  <div class="hinweis">Beispieldaten · Skizze</div>
 </nav>
-<main><div class="tafel">
+<main id="main"><div class="tafel">
  <div class="tkopf"><h1 class="cond">Abfahrt</h1><span class="cond">Do 10.12.</span><span class="uhr cond">09:12</span></div>
- <div class="sp"><span>Zeit</span><span>Vorgang</span><span>Projekt</span><span>Quelle</span><span>Hinweis</span></div>
- <div class="reihe weg"><div class="zeit cond">08:30</div><div class="was cond">Morgendurchsicht</div><div class="kl cond">Routine</div><div class="kl cond">Takt</div><div class="hin kl cond">Erledigt</div></div>
- <div class="reihe knapp"><div class="zeit cond">09:30</div><div class="was cond">Live-Session Modul 4</div><div class="kl cond">Weiterbildung</div><div class="kl cond">Kalender</div><div class="hin kl cond">In 18 min</div></div>
- <div class="reihe ue"><div class="zeit cond">13:00</div><div class="was cond">Task Sheet 4.2 abgeben</div><div class="kl cond">Weiterbildung</div><div class="kl cond">Mail</div><div class="hin kl cond">Fällig heute</div></div>
- <div class="reihe"><div class="zeit cond">14:00</div><div class="was cond">CRM-Übung HubSpot</div><div class="kl cond">Weiterbildung</div><div class="kl cond">Notiz</div><div class="hin kl cond"></div></div>
- <div class="reihe"><div class="zeit cond">16:30</div><div class="was cond">Unterlagen sortieren</div><div class="kl cond">Bewerbungen</div><div class="kl cond">Ordner</div><div class="hin kl cond"></div></div>
- <div class="reihe"><div class="zeit cond">18:00</div><div class="was cond">Wochenrückblick</div><div class="kl cond">Routine</div><div class="kl cond">Codex</div><div class="hin kl cond"></div></div>
-</div></main>
-<aside><div class="ank">
+ <div role="table" aria-label="Tagesplan" style="display:contents"><div class="sp" role="row"><span role="columnheader">Zeit</span><span role="columnheader">Vorgang</span><span role="columnheader">Projekt</span><span role="columnheader">Quelle</span><span role="columnheader">Hinweis</span></div>
+ <div class="reihe weg" role="row"><div class="zeit cond" role="cell">08:30</div><div class="was cond" role="cell">Morgendurchsicht</div><div class="kl cond" role="cell">Routine</div><div class="kl cond" role="cell">Takt</div><div class="hin kl cond" role="cell">Erledigt</div></div><div class="reihe knapp" role="row"><div class="zeit cond" role="cell">09:30</div><div class="was cond" role="cell">Live-Session Modul 4</div><div class="kl cond" role="cell">Weiterbildung</div><div class="kl cond" role="cell">Kalender</div><div class="hin kl cond" role="cell">In 18 min</div></div><div class="reihe ue" role="row"><div class="zeit cond" role="cell">13:00</div><div class="was cond" role="cell">Task Sheet 4.2 abgeben</div><div class="kl cond" role="cell">Weiterbildung</div><div class="kl cond" role="cell">Mail</div><div class="hin kl cond" role="cell">Fällig heute</div></div><div class="reihe" role="row"><div class="zeit cond" role="cell">14:00</div><div class="was cond" role="cell">CRM-Übung HubSpot</div><div class="kl cond" role="cell">Weiterbildung</div><div class="kl cond" role="cell">Notiz</div><div class="hin kl cond" role="cell"></div></div><div class="reihe" role="row"><div class="zeit cond" role="cell">16:30</div><div class="was cond" role="cell">Unterlagen sortieren</div><div class="kl cond" role="cell">Bewerbungen</div><div class="kl cond" role="cell">Ordner</div><div class="hin kl cond" role="cell"></div></div><div class="reihe" role="row"><div class="zeit cond" role="cell">18:00</div><div class="was cond" role="cell">Wochenrückblick</div><div class="kl cond" role="cell">Routine</div><div class="kl cond" role="cell">Codex</div><div class="hin kl cond" role="cell"></div></div></div></div></main>
+<aside aria-label="Ankunft"><div class="ank">
  <h2 class="cond">Ankunft</h2>
- <div class="ein vorn"><small>Apple Mail · 09.12. 14:02</small><b>Rückmeldung zum Gesprächstermin bis Freitag senden</b><span class="knopf">Einplanen</span><span class="knopf leer">Quelle</span></div>
+ <div class="ein vorn"><small>Apple Mail · 09.12. 14:02</small><b>Rückmeldung zum Gesprächstermin bis Freitag senden</b><button class="knopf" type="button">Einplanen</button><button class="knopf leer" type="button">Quelle</button></div>
  <div class="ein"><small>Notizen · 09.12. 18:40</small><b>Lernkarten Modul 3 wiederholen</b></div>
  <div class="ein"><small>Apple Mail · 08.12. 11:15</small><b>Rechnung Fitnessstudio prüfen</b></div>
 </div></aside>

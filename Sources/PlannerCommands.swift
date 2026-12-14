@@ -88,6 +88,7 @@ enum PlannerShortcuts {
 
 struct PlannerCommands: Commands {
     @FocusedValue(\.plannerActions) private var actions
+    @AppStorage("takt.textScale") private var textScale: Double = 1
 
     var body: some Commands {
         CommandGroup(replacing: .sidebar) {
@@ -117,6 +118,18 @@ struct PlannerCommands: Commands {
             Button("Plan durchsuchen") { actions?.focusSearch() }
                 .keyboardShortcut("f")
                 .disabled(actions == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Divider()
+            Button("Schrift größer") { textScale = min(1.4, ((textScale + 0.1) * 10).rounded() / 10) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(textScale >= 1.4)
+            Button("Schrift kleiner") { textScale = max(0.9, ((textScale - 0.1) * 10).rounded() / 10) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(textScale <= 0.9)
+            Button("Standardgröße") { textScale = 1 }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(textScale == 1)
         }
         CommandMenu("Gehe zu") {
             ForEach(PlannerShortcuts.destinations, id: \.1.character) { destination, key in
