@@ -29,7 +29,7 @@ struct GoalCanvasView: View {
                 }
                 if let node = layout.nodes.first(where: { $0.id == selection }) {
                     Divider()
-                    inspector(node)
+                    inspector(node, layout: layout)
                 }
             }
             Divider()
@@ -130,7 +130,7 @@ struct GoalCanvasView: View {
     }
 
     private var emptyBoard: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 10) {
             Image(systemName: "point.3.connected.trianglepath.dotted")
                 .font(.system(size: TextSize.page, weight: .light)).foregroundStyle(Tone.blue)
                 .accessibilityHidden(true)
@@ -138,9 +138,35 @@ struct GoalCanvasView: View {
             Text("Lege ein Ziel an oder verknüpfe vorhandene Aufgaben.")
                 .font(.system(size: TextSize.small)).foregroundStyle(Tone.muted)
                 .multilineTextAlignment(.center)
+            HStack(spacing: 8) {
+                exampleNode("Wohnung kündigen", color: Tone.pine)
+                Image(systemName: "arrow.right").foregroundStyle(Tone.muted).accessibilityHidden(true)
+                exampleNode("Schlüsselübergabe", color: Tone.blue)
+            }
+            .padding(.top, 4)
+            Text("Der Pfeil ist die Vorgänger-Beziehung: links zuerst erledigen. Beide Aufgaben hängen am Ziel „Umzug abschließen“.")
+                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Neues Ziel") { sheet = .goal(Goal(title: ""), existing: false) }
+                    .buttonStyle(ActionStyle(primary: true, compact: true))
+                Button("Aufgabe verknüpfen") { sheet = .link() }
+                    .buttonStyle(ActionStyle(compact: true))
+                    .disabled(tasks.count < 2)
+            }
+            .padding(.top, 4)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func exampleNode(_ title: String, color: Color) -> some View {
+        Text(title)
+            .font(.system(size: TextSize.caption, weight: .medium))
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.small))
+            .overlay { RoundedRectangle(cornerRadius: Radius.small).strokeBorder(color.opacity(0.6)) }
     }
 
     private func board(_ layout: GoalCanvasLayout) -> some View {
@@ -230,9 +256,23 @@ struct GoalCanvasView: View {
                 .allowsHitTesting(false)
         }
         .help(node.title)
+        .contextMenu {
+            Section("Knoten verschieben") {
+                Button("Nach links") { nudge(node, from: start, by: CGSize(width: -24, height: 0)) }
+                Button("Nach rechts") { nudge(node, from: start, by: CGSize(width: 24, height: 0)) }
+                Button("Nach oben") { nudge(node, from: start, by: CGSize(width: 0, height: -24)) }
+                Button("Nach unten") { nudge(node, from: start, by: CGSize(width: 0, height: 24)) }
+            }
+        }
     }
 
-    private func inspector(_ node: GoalCanvasNode) -> some View {
+    /// Verschiebt einen Knoten ohne Ziehen – für Maus, Tastatur und Bedienungshilfen.
+    private func nudge(_ node: GoalCanvasNode, from point: CanvasPoint, by delta: CGSize) {
+        store.setCanvasPosition(node.id, position: point.offset(by: delta))
+        selection = node.id
+    }
+
+    private func inspector(_ node: GoalCanvasNode, layout: GoalCanvasLayout) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 8) {
@@ -246,6 +286,9 @@ struct GoalCanvasView: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Auswahl schließen")
                 }
+                if let point = layout.points[node.id] {
+                    positionControls(node, point: point)
+                }
                 if let goal = node.goal { goalDetails(goal) }
                 if let task = node.task { taskDetails(task) }
             }
@@ -254,6 +297,29 @@ struct GoalCanvasView: View {
         }
         .frame(width: 228)
         .background(Tone.raised)
+    }
+
+    /// Sichtbare Verschiebe-Befehle im Inspector: derselbe Weg per Klick und Tastatur wie per Ziehen.
+    private func positionControls(_ node: GoalCanvasNode, point: CanvasPoint) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Position").font(.system(size: TextSize.caption, weight: .semibold)).foregroundStyle(Tone.muted)
+            HStack(spacing: 6) {
+                moveButton("arrow.left", label: "Nach links") { nudge(node, from: point, by: CGSize(width: -24, height: 0)) }
+                moveButton("arrow.right", label: "Nach rechts") { nudge(node, from: point, by: CGSize(width: 24, height: 0)) }
+                moveButton("arrow.up", label: "Nach oben") { nudge(node, from: point, by: CGSize(width: 0, height: -24)) }
+                moveButton("arrow.down", label: "Nach unten") { nudge(node, from: point, by: CGSize(width: 0, height: 24)) }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func moveButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: 26, height: 24)
+        }
+        .buttonStyle(ActionStyle(compact: true))
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder private func goalDetails(_ goal: Goal) -> some View {

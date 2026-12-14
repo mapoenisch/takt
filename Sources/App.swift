@@ -14,7 +14,7 @@ struct TaktApp: App {
                 .environment(\.locale, german)
                 .environment(\.calendar, plannerCalendar)
                 .environment(\.timeZone, berlin)
-                .tint(Tone.blue)
+                .tint(Tone.action)
                 .frame(minWidth: 840, minHeight: 610)
                 .onAppear { store.checkSchedule() }
         }
@@ -71,6 +71,8 @@ struct PlannerView: View {
     @FocusState private var searchFocus: Bool
     @State private var selectedDay = plannerCalendar.startOfDay(for: .now)
     @AppStorage("takt.tornDay") private var tornDay: Double = 0
+    @AppStorage("takt.textScale") private var textScale: Double = 1
+    @State private var searchIndex: SearchIndex?
     @State private var tearing = false
     @State private var revealing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -133,12 +135,14 @@ struct PlannerView: View {
             showDemo: store.isDemo ? nil : { store.showDemo(); navigate(.today) },
             sidebarVisible: columns != .detailOnly,
             toggleSidebar: {
-                withAnimation(.easeOut(duration: 0.2)) { columns = columns == .detailOnly ? .all : .detailOnly }
+                if reduceMotion { columns = columns == .detailOnly ? .all : .detailOnly }
+                else { withAnimation(.easeOut(duration: 0.18)) { columns = columns == .detailOnly ? .all : .detailOnly } }
             }
         )
     }
 
     var body: some View {
+        let _ = TextSize.factor = CGFloat(textScale)
         NavigationSplitView(columnVisibility: $columns) {
             sidebar
                 .frame(minWidth: 206, idealWidth: 220)
@@ -152,6 +156,9 @@ struct PlannerView: View {
             .background(Tone.backing)
         }
         .navigationSplitViewStyle(.balanced)
+        // Keine Identitätsänderung bei anderer Schriftgröße: Sheets und Editor-Entwürfe
+        // (z. B. GoalForm) hängen an diesem Teilbaum und dürfen nicht zurückgesetzt werden.
+        // Die Größe fließt über TextSize.factor in den nächsten Aufbau ein.
         .font(.system(size: TextSize.body))
         .foregroundStyle(Tone.ink)
         .background(Tone.backing)
@@ -163,6 +170,8 @@ struct PlannerView: View {
         .onAppear { refreshAppleSources() }
         .onChange(of: selectedDay) { _, _ in refreshAppleSources() }
         .onChange(of: store.isDemo) { _, _ in refreshAppleSources(force: true) }
+        .onAppear { searchIndex = makeSearchIndex() }
+        .onChange(of: store.current) { _, _ in searchIndex = makeSearchIndex() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refreshAppleSources(force: true)
@@ -315,6 +324,7 @@ struct PlannerView: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 24) {
                                 header(compact: proxy.size.width < 760)
+                                if isToday && !split { compactProposalHint }
                                 mainContent
                                 if isToday && !split { dayPanel(inline: true) }
                                 if isToday { tearFoot }
@@ -353,7 +363,8 @@ struct PlannerView: View {
     }
 
     private var sidebar: some View {
-        List(selection: sidebarSelection) {
+        VStack(spacing: 0) {
+            List(selection: sidebarSelection) {
             Section {
                 ForEach(PlannerShortcuts.destinations.map(\.0), id: \.self) { sidebarRow($0) }
             }
@@ -400,35 +411,41 @@ struct PlannerView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                let active = destination == .sources && search.isEmpty
-                Button { navigate(.sources) } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: Destination.sources.symbol).font(.system(size: TextSize.body, weight: .medium)).frame(width: 19)
-                        Text(Destination.sources.title).fontWeight(active ? .bold : .medium).lineLimit(1)
-                        Spacer(minLength: 3)
-                    }
-                    .frame(height: 34)
-                    .padding(.horizontal, 9)
-                    .foregroundStyle(Tone.onBacking)
-                }
-                .buttonStyle(RowStyle(selected: active, onBacking: true))
-                .accessibilityAddTraits(active ? .isSelected : [])
-                .help("Quellen & Check · ⌘,")
-                Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 10).padding(.horizontal, 8)
-                HStack(spacing: 7) {
-                    Circle().fill(store.data.hasSources ? Tone.onBacking : .clear)
-                        .overlay { Circle().strokeBorder(Tone.onBackingMuted, lineWidth: 1) }
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(store.scanning ? "Codex prüft Quellen …" : store.data.hasSources ? "Quellen verbunden" : "Lokaler Arbeitsbereich")
-                        .font(.system(size: TextSize.caption)).lineLimit(1)
-                }
-                .foregroundStyle(Tone.onBackingMuted).padding(.horizontal, 10).padding(.bottom, 16)
-            }
-            .padding(.horizontal, 12)
+            sidebarFooter
         }
+        .background(Tone.backing)
+    }
+
+    /// Der feste Fuß der Seitenleiste. Er liegt unter der Liste statt über ihr,
+    /// damit bei knapper Fensterhöhe keine Projektzeile verdeckt wird.
+    private var sidebarFooter: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let active = destination == .sources && search.isEmpty
+            Button { navigate(.sources) } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: Destination.sources.symbol).font(.system(size: TextSize.body, weight: .medium)).frame(width: 19)
+                    Text(Destination.sources.title).fontWeight(active ? .bold : .medium).lineLimit(1)
+                    Spacer(minLength: 3)
+                }
+                .frame(height: 34)
+                .padding(.horizontal, 9)
+                .foregroundStyle(Tone.onBacking)
+            }
+            .buttonStyle(RowStyle(selected: active, onBacking: true))
+            .accessibilityAddTraits(active ? .isSelected : [])
+            .help("Quellen & Check · ⌘,")
+            Rectangle().fill(Tone.backingLine).frame(height: 1).padding(.vertical, 10).padding(.horizontal, 8)
+            HStack(spacing: 7) {
+                Circle().fill(store.data.hasSources ? Tone.onBacking : .clear)
+                    .overlay { Circle().strokeBorder(Tone.onBackingMuted, lineWidth: 1) }
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                Text(store.scanning ? "Codex prüft Quellen …" : store.data.hasSources ? "Quellen verbunden" : "Lokaler Arbeitsbereich")
+                    .font(.system(size: TextSize.caption)).lineLimit(1)
+            }
+            .foregroundStyle(Tone.onBackingMuted).padding(.horizontal, 10).padding(.bottom, 16)
+        }
+        .padding(.horizontal, 12)
         .background(Tone.backing)
     }
 
@@ -480,7 +497,10 @@ struct PlannerView: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             if columns == .detailOnly {
-                Button { withAnimation(.easeOut(duration: 0.2)) { columns = .all } } label: {
+                Button {
+                    if reduceMotion { columns = .all }
+                    else { withAnimation(.easeOut(duration: 0.18)) { columns = .all } }
+                } label: {
                     Image(systemName: "sidebar.left").foregroundStyle(Tone.onBacking).frame(width: 28, height: 28)
                 }
                 .buttonStyle(RowStyle(onBacking: true))
@@ -556,18 +576,18 @@ struct PlannerView: View {
         let day = sheetDay
         let sunday = calendar.component(.weekday, from: day) == 1
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: compact ? 14 : 22) {
+            HStack(alignment: .lastTextBaseline, spacing: compact ? 12 : 22) {
                 Text(displayDate(day, "d"))
-                    .font(Print.dayNumber(compact ? 104 : 150))
+                    .font(Print.dayNumber(compact ? 72 : 150))
                     .tracking(-2)
                     .foregroundStyle(sunday ? Tone.red : Tone.ink)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(displayDate(day, "EEEE")).font(.system(size: compact ? 24 : 30, weight: .bold)).tracking(-0.6)
+                    Text(displayDate(day, "EEEE")).font(.system(size: compact ? 20 : 30, weight: .bold)).tracking(-0.6)
                         .foregroundStyle(sunday ? Tone.red : Tone.ink)
                     Text("\(displayDate(day, "MMMM yyyy")) · KW \(calendar.component(.weekOfYear, from: day))")
-                        .font(.system(size: TextSize.heading, weight: .medium)).foregroundStyle(Tone.muted)
+                        .font(.system(size: compact ? TextSize.small : TextSize.heading, weight: .medium)).foregroundStyle(Tone.muted)
                 }
-                .padding(.bottom, compact ? 10 : 16)
+                .padding(.bottom, compact ? 6 : 16)
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .ignore)
@@ -626,18 +646,39 @@ struct PlannerView: View {
         }
     }
 
+    /// Einmal je Datenänderung aufgebaut, damit jeder Tastendruck nur noch vergleicht.
+    private struct SearchIndex {
+        var entries: [UUID: String] = [:]
+        var proposals: [String: String] = [:]
+        var files: [UUID: String] = [:]
+    }
+
+    private func indexedText(_ entry: Entry) -> String {
+        [entry.title, entry.notes, entry.origin?.title ?? "", entry.origin?.evidence ?? "",
+         entry.detail?.focus ?? "", store.project(entry.project)?.name ?? ""]
+        .joined(separator: " ") + " " + (entry.detail?.facts ?? []).map(\.value).joined(separator: " ")
+    }
+
+    private func makeSearchIndex() -> SearchIndex {
+        var index = SearchIndex()
+        for entry in store.entries { index.entries[entry.id] = indexedText(entry) }
+        for proposal in store.suggestions {
+            index.proposals[proposal.id] = indexedText(proposal.entry) + " " + proposal.reason
+        }
+        for file in store.files {
+            index.files[file.id] = file.name + " " + file.facts.map(\.value).joined(separator: " ")
+        }
+        return index
+    }
+
     private var searchResults: some View {
         let terms = search.split(whereSeparator: \.isWhitespace).map(String.init)
         func matches(_ text: String) -> Bool { terms.allSatisfy { text.localizedStandardContains($0) } }
-        func indexed(_ entry: Entry) -> String {
-            [entry.title, entry.notes, entry.origin?.title ?? "", entry.origin?.evidence ?? "",
-             entry.detail?.focus ?? "", store.project(entry.project)?.name ?? ""]
-            .joined(separator: " ") + " " + (entry.detail?.facts ?? []).map(\.value).joined(separator: " ")
-        }
-        let items = store.entries.filter { matches(indexed($0)) }.sorted(by: ordered)
-        let proposals = store.suggestions.filter { matches(indexed($0.entry) + " " + $0.reason) }
-        let documents = store.files.filter { matches($0.name + " " + $0.facts.map(\.value).joined(separator: " ")) }
-        return VStack(alignment: .leading, spacing: 15) {
+        let index = searchIndex ?? makeSearchIndex()
+        let items = store.entries.filter { matches(index.entries[$0.id] ?? $0.title) }.sorted(by: ordered)
+        let proposals = store.suggestions.filter { matches(index.proposals[$0.id] ?? $0.entry.title) }
+        let documents = store.files.filter { matches(index.files[$0.id] ?? $0.name) }
+        return LazyVStack(alignment: .leading, spacing: 15) {
             if items.isEmpty && proposals.isEmpty && documents.isEmpty {
                 empty("Keine Treffer", message: "Suche nach einem Titel, einem Namen, einer Frist oder einem Dateiinhaltsmerkmal.")
             }
@@ -789,7 +830,9 @@ struct PlannerView: View {
         guard !torn, !tearing, !revealing else { return }
         let day = today.timeIntervalSinceReferenceDate
         guard !reduceMotion else {
-            withAnimation(.easeInOut(duration: 0.2)) { tornDay = day }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { tornDay = day }
             return
         }
         // Eine Feder statt einer Zeitkette: unterbrechbar und ohne feste Wartezeiten.
@@ -811,7 +854,13 @@ struct PlannerView: View {
     }
 
     private func restoreSheet() {
-        withAnimation(.easeOut(duration: 0.2)) { tornDay = 0 }
+        if reduceMotion {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { tornDay = 0 }
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) { tornDay = 0 }
+        }
     }
 
     /// Der eine Zustand des Quellenchecks, abgeleitet aus Tagescheck, Einzelquellen und laufendem Scan.
@@ -969,35 +1018,19 @@ struct PlannerView: View {
                     Text(entry.title).font(.system(size: TextSize.body, weight: .medium))
                         .strikethrough(entry.completed != nil).foregroundStyle(entry.completed != nil ? Tone.muted : Tone.ink)
                         .multilineTextAlignment(.leading).lineLimit(2)
-                    HStack(spacing: 8) {
-                        if let project = store.project(entry.project) {
-                            HStack(spacing: 4) {
-                                Circle().fill(Tone.project(project.color)).frame(width: 5, height: 5)
-                                Text(project.name)
-                            }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            entryMetaPrimary(entry)
+                            entryMetaSecondary(entry)
                         }
-                        if let goal = store.current.planGoals.first(where: { $0.id == entry.goalID }) {
-                            Label(goal.title, systemImage: "scope").foregroundStyle(Tone.pine)
+                        VStack(alignment: .leading, spacing: 3) {
+                            entryMetaPrimary(entry)
+                            entryMetaSecondary(entry)
                         }
-                        if let due = entry.due {
-                            Text(dueLabel(entry, date: due))
-                                .foregroundStyle(isLate(entry) ? Tone.rust : Tone.muted)
-                        }
-                        if let followUp = entry.followUp {
-                            Label("\(followUp.kind.title) · \(displayDate(followUp.date, "d. MMM"))", systemImage: "clock")
-                        } else if let block = entry.workBlock {
-                            Label(displayDate(block.start, "d. MMM, HH:mm"), systemImage: "calendar.badge.clock")
-                        }
-                        if entry.priority == .high { Label("Hoch", systemImage: "flag").foregroundStyle(Tone.rust) }
-                        if entry.recurrence != .none { Image(systemName: "repeat").help(entry.recurrence.title).accessibilityLabel(entry.recurrence.title) }
-                        if entry.detail?.requirements.contains(where: { !$0.done }) == true {
-                            Label("Voraussetzung offen", systemImage: "checklist").foregroundStyle(Tone.rust)
-                        } else if entry.kind == .task && entry.completed == nil && !store.completionBlockers(entry).isEmpty {
-                            Label("Wartet auf Vorgänger", systemImage: "clock").foregroundStyle(Tone.ochre)
-                        } else if entry.detail?.pending.isEmpty == false {
-                            Label("Offene Rückfrage", systemImage: "questionmark.circle").foregroundStyle(Tone.blue)
-                        }
-                    }.font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted).lineLimit(1)
+                    }
+                    .font(.system(size: TextSize.caption))
+                    .foregroundStyle(Tone.muted)
+                    .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 10)
@@ -1015,6 +1048,43 @@ struct PlannerView: View {
         .padding(.vertical, 4)
         .padding(.trailing, 4)
         .frame(minHeight: 50)
+    }
+
+    /// Frist und Zustand zuerst: sie entscheiden, ob eine Aufgabe heute wichtig ist.
+    @ViewBuilder private func entryMetaPrimary(_ entry: Entry) -> some View {
+        if let due = entry.due {
+            Text(dueLabel(entry, date: due))
+                .foregroundStyle(isLate(entry) ? Tone.rust : Tone.muted)
+        }
+        if let followUp = entry.followUp {
+            Label("\(followUp.kind.title) · \(displayDate(followUp.date, "d. MMM"))", systemImage: "clock")
+        } else if let block = entry.workBlock {
+            Label(displayDate(block.start, "d. MMM, HH:mm"), systemImage: "calendar.badge.clock")
+        }
+        if entry.priority == .high { Label("Hoch", systemImage: "flag").foregroundStyle(Tone.rust) }
+        if entry.recurrence != .none {
+            Image(systemName: "repeat").help(entry.recurrence.title).accessibilityLabel(entry.recurrence.title)
+        }
+        if entry.detail?.requirements.contains(where: { !$0.done }) == true {
+            Label("Voraussetzung offen", systemImage: "checklist").foregroundStyle(Tone.rust)
+        } else if entry.kind == .task && entry.completed == nil && !store.completionBlockers(entry).isEmpty {
+            Label("Wartet auf Vorgänger", systemImage: "clock").foregroundStyle(Tone.ochre)
+        } else if entry.detail?.pending.isEmpty == false {
+            Label("Offene Rückfrage", systemImage: "questionmark.circle").foregroundStyle(Tone.blue)
+        }
+    }
+
+    /// Projekt und Ziel sind Einordnung, nicht Dringlichkeit; sie weichen zuerst.
+    @ViewBuilder private func entryMetaSecondary(_ entry: Entry) -> some View {
+        if let project = store.project(entry.project) {
+            HStack(spacing: 4) {
+                Circle().fill(Tone.project(project.color)).frame(width: 5, height: 5)
+                Text(project.name)
+            }
+        }
+        if let goal = store.current.planGoals.first(where: { $0.id == entry.goalID }) {
+            Label(goal.title, systemImage: "scope").foregroundStyle(Tone.pine)
+        }
     }
 
     private var upcoming: some View {
@@ -1200,6 +1270,34 @@ struct PlannerView: View {
 }
 
 extension PlannerView {
+    /// Im schmalen Fenster steht der oberste Vorschlag direkt unter der Tagesübersicht,
+    /// statt erst nach Terminen und Aufgaben am unteren Blattrand.
+    @ViewBuilder private var compactProposalHint: some View {
+        if let first = activeProposals.first {
+            Button { sheet = .entry(first.entry, first) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "text.magnifyingglass")
+                        .foregroundStyle(Tone.blue)
+                        .accessibilityHidden(true)
+                    Text(first.entry.title)
+                        .font(.system(size: TextSize.small, weight: .medium))
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text("\(activeProposals.count) offen")
+                        .font(.system(size: TextSize.caption))
+                        .foregroundStyle(Tone.muted)
+                        .monospacedDigit()
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Tone.wash.opacity(0.45), in: RoundedRectangle(cornerRadius: Radius.control))
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityLabel("Vorschlag prüfen: \(first.entry.title)")
+            .accessibilityHint("\(activeProposals.count) offene Vorschläge")
+        }
+    }
+
     /// Rechte Spalte: das nächste Blatt im Stapel, die Woche und der oberste Vorschlag.
     /// Breit liegt sie auf der Rückwand, schmal als Feld unten auf dem Blatt.
     private func dayPanel(inline: Bool) -> some View {
@@ -1220,6 +1318,7 @@ extension PlannerView {
                 }
                 weekStrip
             }
+            if !inline {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Vorschläge").font(.system(size: TextSize.heading, weight: .semibold)).foregroundStyle(fg)
                     .accessibilityAddTraits(.isHeader)
@@ -1257,6 +1356,7 @@ extension PlannerView {
                     Button(store.data.hasSources ? "Check ansehen" : "Quellen einrichten") { navigate(.sources) }
                         .buttonStyle(ActionStyle(compact: true, onBacking: !inline))
                 }
+            }
             }
         }
         .padding(.leading, inline ? 18 : 4)

@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Takt · Durchschlag (Skizze)</title>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Takt · Durchschlag (Skizze)</title>
 <style>
-:root{--weiss:#FBFBF7;--carbon:#2F3A8F;--gelb:#F4E7A1;--rosa:#F3D3DA;--gruen:#CFE3D1;--stempel:#6B3FA0;--feld:#C9CCDA;--tinte:#1D2140}
+:root{--weiss:#FBFBF7;--carbon:#2F3A8F;--gelb:#F4E7A1;--rosa:#F3D3DA;--gruen:#CFE3D1;--stempel:#6B3FA0;--feld:#C9CCDA;--tinte:#1D2140;color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
+.skip{position:absolute;left:8px;top:-60px;z-index:9;background:#fff;color:var(--tinte);padding:8px 14px;border-radius:6px;font-weight:600}
+.skip:focus{top:8px}
 body{width:1440px;height:900px;background:#E9EAEF;font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--tinte);display:grid;grid-template-columns:210px 1fr 400px;gap:0;overflow:hidden}
 nav{background:var(--weiss);border-right:1px solid var(--feld);padding:24px 14px;position:relative}
 nav .marke{font-size:20px;font-weight:700;color:var(--carbon);margin-bottom:22px}
@@ -18,7 +20,7 @@ main{padding:28px 30px}
 .f:last-child{border-right:0}
 .f small{display:block;font-size:10px;color:var(--carbon);letter-spacing:.02em}
 .f b{font-size:22px;font-variant-numeric:tabular-nums}
-.f.titel b{font-size:30px}
+.f.titel b,.f.titel h1{font-size:30px}
 .zeilen{margin-left:26px}
 .z{display:grid;grid-template-columns:44px 70px 1fr 170px 120px;border-bottom:1px solid var(--feld);min-height:58px;align-items:center}
 .z > *{padding:0 12px}
@@ -38,40 +40,56 @@ aside h2{font-size:13px;color:var(--carbon);margin-bottom:10px;display:flex;just
 .beleg .bk small{display:block;color:#7A6A1E;font-size:10px}
 .beleg .t{font-size:17px;font-weight:600;line-height:1.3;margin-bottom:8px}
 .beleg .zitat{font-size:12px;color:#5C5020;border-left:3px solid #CDBB66;padding-left:10px;margin-bottom:14px}
-.knopf{display:inline-block;background:var(--carbon);color:#fff;padding:7px 14px;font-weight:600;border-radius:3px;margin-right:6px}
+.knopf{display:inline-block;background:var(--carbon);color:#fff;border:0;font:inherit;padding:7px 14px;font-weight:600;border-radius:3px;margin-right:6px;cursor:pointer}
 .knopf.leer{background:none;color:var(--tinte);border:1px solid #B9A956}
 .stempel{position:absolute;right:16px;top:58px;color:var(--stempel);border:3px solid var(--stempel);padding:4px 10px;font-weight:800;font-size:15px;letter-spacing:.06em;transform:rotate(-8deg);opacity:.85}
+:focus-visible{outline:2px solid var(--carbon);outline-offset:2px}
+@media (max-width:900px){
+ body{width:auto;height:auto;min-height:100vh;display:block;overflow:auto}
+ nav{padding:16px}
+ main{padding:16px}
+ .bogen{height:auto;min-height:auto}
+ .kopf{grid-template-columns:1fr 1fr}
+ .f.titel{grid-column:1 / -1}
+ .z{grid-template-columns:40px 60px 1fr;gap:0}
+ .z .pr,.z .st{display:none}
+ .z.kopfz{grid-template-columns:40px 60px 1fr}
+ aside{padding:16px;position:static}
+ .beleg{position:static!important;margin-bottom:12px;height:auto!important;transform:none!important}
+ .stempel{position:static;display:inline-block;margin-top:10px}
+}
 </style></head><body>
-<nav>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<nav aria-label="Hauptnavigation">
  <div class="marke">Takt</div>
- <a class="an" href="#"><b>01</b>Heute</a><a href="#"><b>02</b>Eingang</a><a href="#"><b>03</b>Demnächst</a><a href="#"><b>04</b>Kalender</a><a href="#"><b>05</b>Belege · 7</a><a href="#"><b>06</b>Dateien</a><a href="#"><b>07</b>Erledigt</a>
+ <a class="an" href="#main" aria-current="page"><b>01</b>Heute</a><a href="#main"><b>02</b>Eingang</a><a href="#main"><b>03</b>Demnächst</a><a href="#main"><b>04</b>Kalender</a><a href="#main"><b>05</b>Belege · 7</a><a href="#main"><b>06</b>Dateien</a><a href="#main"><b>07</b>Erledigt</a>
  <div class="hinweis">Beispieldaten · Skizze</div>
 </nav>
-<main><div class="bogen">
+<main id="main"><div class="bogen">
  <div class="kopf">
-  <div class="f titel"><small>Feld 1 · Tagesplan</small><b>Heute</b></div>
+  <div class="f titel"><small>Feld 1 · Tagesplan</small><h1>Heute</h1></div>
   <div class="f"><small>Feld 2 · Datum</small><b>10.12.2026</b></div>
   <div class="f"><small>Feld 3 · KW</small><b>50</b></div>
   <div class="f"><small>Feld 4 · Verplant</small><b>6 h 15</b></div>
  </div>
- <div class="zeilen">
-  <div class="z kopfz"><span class="nr">Nr.</span><span>Zeit</span><span>Vorgang</span><span>Projekt</span><span>Status</span></div>
-  <div class="z"><span class="nr">4.1</span><span class="zeit">08:30</span><span class="was">Morgendurchsicht<em>Vorschläge und Termine prüfen</em></span><span class="pr">Routine</span><span class="st ok">Erledigt</span></div>
-  <div class="z"><span class="nr">4.2</span><span class="zeit">09:30</span><span class="was">Live-Session Modul 4<em>bis 11:30 · Online</em></span><span class="pr">Weiterbildung</span><span></span></div>
-  <div class="z faellig"><span class="nr">4.3</span><span class="zeit">13:00</span><span class="was">Task Sheet 4.2 abgeben<em>Beleg aus Apple Mail · 08.12.</em></span><span class="pr">Weiterbildung</span><span class="st ue">Fällig</span></div>
-  <div class="z"><span class="nr">4.4</span><span class="zeit">14:00</span><span class="was">CRM-Übung HubSpot<em>bis 15:30</em></span><span class="pr">Weiterbildung</span><span></span></div>
-  <div class="z"><span class="nr">4.5</span><span class="zeit">—</span><span class="was">Unterlagen für Gespräch sortieren<em>ohne feste Zeit</em></span><span class="pr">Bewerbungen</span><span></span></div>
+ <div class="zeilen" role="table" aria-label="Tagesplan">
+  <div class="z kopfz" role="row"><span class="nr" role="columnheader">Nr.</span><span role="columnheader">Zeit</span><span role="columnheader">Vorgang</span><span role="columnheader">Projekt</span><span role="columnheader">Status</span></div>
+  <div class="z" role="row"><span class="nr" role="cell">4.1</span><span class="zeit" role="cell">08:30</span><span class="was" role="cell">Morgendurchsicht<em>Vorschläge und Termine prüfen</em></span><span class="pr" role="cell">Routine</span><span class="st ok" role="cell">Erledigt</span></div>
+  <div class="z" role="row"><span class="nr" role="cell">4.2</span><span class="zeit" role="cell">09:30</span><span class="was" role="cell">Live-Session Modul 4<em>bis 11:30 · Online</em></span><span class="pr" role="cell">Weiterbildung</span><span role="cell"></span></div>
+  <div class="z faellig" role="row"><span class="nr" role="cell">4.3</span><span class="zeit" role="cell">13:00</span><span class="was" role="cell">Task Sheet 4.2 abgeben<em>Beleg aus Apple Mail · 08.12.</em></span><span class="pr" role="cell">Weiterbildung</span><span class="st ue" role="cell">Fällig</span></div>
+  <div class="z" role="row"><span class="nr" role="cell">4.4</span><span class="zeit" role="cell">14:00</span><span class="was" role="cell">CRM-Übung HubSpot<em>bis 15:30</em></span><span class="pr" role="cell">Weiterbildung</span><span role="cell"></span></div>
+  <div class="z" role="row"><span class="nr" role="cell">4.5</span><span class="zeit" role="cell">—</span><span class="was" role="cell">Unterlagen für Gespräch sortieren<em>ohne feste Zeit</em></span><span class="pr" role="cell">Bewerbungen</span><span role="cell"></span></div>
  </div>
 </div></main>
-<aside>
+<aside aria-label="Belege zur Prüfung">
  <h2><span>Belege zur Prüfung</span><span>1 von 7</span></h2>
- <div class="beleg" style="top:76px;transform:rotate(1.2deg);background:#F7D9DF;border-color:#E3B3BE;height:250px"></div>
- <div class="beleg" style="top:68px;transform:rotate(-.8deg);height:250px"></div>
- <div class="beleg" style="top:60px">
+ <div class="beleg" aria-hidden="true" style="top:76px;transform:rotate(1.2deg);background:#F7D9DF;border-color:#E3B3BE;height:250px"></div>
+ <div class="beleg" aria-hidden="true" style="top:68px;transform:rotate(-.8deg);height:250px"></div>
+ <div class="beleg">
   <div class="bk"><div><small>Quelle</small>Apple Mail</div><div><small>Eingang</small>09.12. · 14:02</div></div>
   <div class="t">Rückmeldung zum Gesprächstermin bis Freitag senden</div>
   <div class="zitat">„… bitte geben Sie uns bis Freitag Bescheid, ob der Termin passt.“</div>
-  <span class="knopf">Übernehmen</span><span class="knopf leer">Original öffnen</span>
+  <button class="knopf" type="button">Übernehmen</button><button class="knopf leer" type="button">Original öffnen</button>
   <div class="stempel">GEPRÜFT</div>
  </div>
 </aside>

@@ -78,6 +78,7 @@ struct ProposalReviewList: View {
 
     @State private var feedback: Feedback?
     @State private var discarded: Suggestion?
+    @State private var showKeyHelp = false
     @FocusState private var focusedProposal: String?
     @Environment(\.openURL) private var openURL
 
@@ -102,10 +103,21 @@ struct ProposalReviewList: View {
                     }
                 }
                 if !proposals.isEmpty {
-                    Text("Auf der Karte · ↑ ↓ wechseln · ↵ öffnen · A übernehmen · R zurückstellen oder zurückholen · ⌫ verwerfen")
-                        .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel("Auf der Karte wechseln die Pfeiltasten den Vorschlag. Die Eingabetaste öffnet ihn, A übernimmt, R stellt zurück oder holt zurück und die Löschtaste verwirft.")
+                    // Die Kurzhilfe erscheint auf Wunsch oder sobald eine Karte den Tastaturfokus hat.
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Button { showKeyHelp.toggle() } label: {
+                            Label("Tastaturaktionen", systemImage: "keyboard")
+                                .font(.system(size: TextSize.caption))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Tone.muted)
+                        .accessibilityHint("Zeigt oder verbirgt die Tastenkürzel für Vorschlagskarten")
+                        if showKeyHelp || focusedProposal != nil {
+                            Text("↑ ↓ wechseln · ↵ öffnen · A übernehmen · R zurückstellen · ⌫ verwerfen")
+                                .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 ForEach(proposals) { proposal in
                     card(proposal, proxy: proxy)

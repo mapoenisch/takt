@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Takt · Abreißkalender (Skizze)</title>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Takt · Abreißkalender (Skizze)</title>
 <style>
-:root{--kobalt:#1F3FA8;--kobalt-tief:#18338A;--blatt:#F3F2EE;--druck:#16171A;--rot:#D2261E;--grau:#8A8F99;--linie:#D9D7D0}
+:root{--kobalt:#1F3FA8;--kobalt-tief:#18338A;--blatt:#F3F2EE;--druck:#16171A;--rot:#D2261E;--grau:#8A8F99;--linie:#D9D7D0;color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
+.skip{position:absolute;left:8px;top:-60px;z-index:9;background:#fff;color:var(--druck);padding:8px 14px;border-radius:6px;font-weight:600}
+.skip:focus{top:8px}
 body{width:1440px;height:900px;background:var(--kobalt);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--druck);display:grid;grid-template-columns:220px 1fr 340px;overflow:hidden}
 .cond{font-family:"Helvetica Neue",sans-serif;font-stretch:condensed;font-weight:700}
 nav{padding:28px 18px;color:#fff}
@@ -34,30 +36,48 @@ aside{padding:34px 26px 0 0;color:#fff}
 .morgen .z{font-size:56px;line-height:.9}
 .morgen p{font-size:13px;color:#4A4E57}
 .vor{background:var(--blatt);color:var(--druck);border-radius:4px;padding:18px}
-.vor h3{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between}
-.vor h3 span{background:var(--druck);color:#fff;border-radius:3px;padding:0 7px;font-size:12px}
+.vor h2{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between}
+.vor h2 span{background:var(--druck);color:#fff;border-radius:3px;padding:0 7px;font-size:12px}
 .vor .q{font-size:11px;color:var(--grau);margin-bottom:4px}
 .vor .t{font-size:16px;font-weight:600;line-height:1.3;margin-bottom:14px}
-.knopf{display:inline-block;background:var(--kobalt);color:#fff;border-radius:5px;padding:7px 14px;font-weight:600;margin-right:6px}
+.knopf{display:inline-block;background:var(--kobalt);color:#fff;border:0;font:inherit;border-radius:5px;padding:7px 14px;font-weight:600;margin-right:6px;cursor:pointer}
+.knopf:focus-visible,.vor :focus-visible,nav a:focus-visible{outline:2px solid var(--druck);outline-offset:2px}
 .knopf.leer{background:none;color:var(--druck);border:1px solid #BDBAB2}
 .hinweis{position:absolute;left:24px;bottom:16px;color:#9FB0E3;font-size:11px}
+@media (max-width:900px){
+ body{width:auto;height:auto;min-height:100vh;display:block;overflow:auto}
+ nav{padding:18px 16px}
+ nav .marke{margin-bottom:14px}
+ main{padding:20px 16px 0}
+ .stapel{display:none}
+ .blatt{padding:0 18px}
+ .perfo{margin:0 -18px}
+ .kopf{flex-wrap:wrap;gap:14px}
+ .zahl{font-size:96px}
+ .ev{position:static;margin:8px 0 8px 56px;height:auto!important}
+ .raster .std{grid-template-columns:56px 1fr}
+ aside{padding:20px 16px}
+ .vor h3{flex-wrap:wrap;gap:6px}
+ .hinweis{position:static;margin-top:18px}
+}
 </style></head><body>
-<nav>
- <div class="marke"><i></i>Takt</div>
- <a class="an" href="#">Heute <span>10</span></a><a href="#">Eingang <span>3</span></a><a href="#">Demnächst</a><a href="#">Woche</a><a href="#">Vorschläge <span>7</span></a><a href="#">Dateien</a><a href="#">Abgerissen</a>
- <small>Projekte</small><a href="#">Weiterbildung</a><a href="#">Bewerbungen</a><a href="#">Haushalt</a>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<nav aria-label="Hauptnavigation">
+ <div class="marke"><i aria-hidden="true"></i>Takt</div>
+ <a class="an" href="#main" aria-current="page">Heute <span>10</span></a><a href="#main">Eingang <span>3</span></a><a href="#main">Demnächst</a><a href="#main">Woche</a><a href="#main">Vorschläge <span>7</span></a><a href="#main">Dateien</a><a href="#main">Abgerissen</a>
+ <small>Projekte</small><a href="#main">Weiterbildung</a><a href="#main">Bewerbungen</a><a href="#main">Haushalt</a>
  <div class="hinweis">Beispieldaten · Skizze</div>
 </nav>
-<main>
+<main id="main">
  <div class="stapel"></div><div class="stapel zwei"></div>
  <div class="blatt">
   <div class="perfo"></div>
   <div class="kopf">
-   <div class="zahl cond">10</div>
+   <h1 class="zahl cond">10</h1>
    <div><div class="wt">Donnerstag</div><div class="mo">Dezember 2026 · KW 50</div></div>
    <div class="kap">Verplant<b>6 h 15 von 7 h</b></div>
   </div>
-  <div class="raster">
+  <div class="raster" aria-label="Tagesplan">
    <div class="std"><span>08:00</span></div><div class="std"><span>09:00</span></div><div class="std"><span>10:00</span></div><div class="std"><span>11:00</span></div><div class="std"><span>12:00</span></div><div class="std"><span>13:00</span></div><div class="std"><span>14:00</span></div><div class="std"><span>15:00</span></div><div class="std"><span>16:00</span></div><div class="std"><span>17:00</span></div>
    <div class="ev" style="top:26px;height:52px">Morgendurchsicht<em>08:30 · 30 min · Vorschläge prüfen</em></div>
    <div class="ev" style="top:104px;height:104px">Live-Session Modul 4<em>09:30 – 11:30 · Weiterbildung</em></div>
@@ -70,10 +90,10 @@ aside{padding:34px 26px 0 0;color:#fff}
 <aside>
  <div class="morgen"><div class="z cond">11</div><p>Freitag · 2 Termine · 3 Aufgaben</p></div>
  <div class="vor">
-  <h3>Vorschlag prüfen <span>1 / 7</span></h3>
+  <h2>Vorschlag prüfen <span>1 / 7</span></h2>
   <div class="q">Quelle: Apple Mail · 09.12., 14:02</div>
   <div class="t">Rückmeldung zum Gesprächstermin bis Freitag senden</div>
-  <span class="knopf">Übernehmen</span><span class="knopf leer">Quelle ansehen</span>
+  <button class="knopf" type="button">Übernehmen</button><button class="knopf leer" type="button">Quelle ansehen</button>
  </div>
 </aside>
 </body></html>
