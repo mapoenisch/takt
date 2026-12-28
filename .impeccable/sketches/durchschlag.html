@@ -5,13 +5,13 @@
 *{box-sizing:border-box;margin:0;padding:0}
 .skip{position:absolute;left:8px;top:-60px;z-index:9;background:#fff;color:var(--tinte);padding:8px 14px;border-radius:6px;font-weight:600}
 .skip:focus{top:8px}
-body{width:1440px;height:900px;background:#E9EAEF;font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--tinte);display:grid;grid-template-columns:210px 1fr 400px;gap:0;overflow:hidden}
-nav{background:var(--weiss);border-right:1px solid var(--feld);padding:24px 14px;position:relative}
-nav .marke{font-size:20px;font-weight:700;color:var(--carbon);margin-bottom:22px}
-nav a{display:flex;gap:10px;padding:7px 8px;color:var(--tinte);text-decoration:none;font-size:14px;border-bottom:1px solid #ECEDF2}
-nav a b{font-size:10px;color:var(--carbon);width:18px;font-variant-numeric:tabular-nums}
-nav a.an{background:#E4E7F5;font-weight:600}
-nav .hinweis{position:absolute;bottom:14px;left:14px;font-size:11px;color:#8A8EA6}
+body{min-height:100vh;background:#E9EAEF;font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--tinte);display:grid;grid-template-columns:210px 1fr 400px;gap:0;overflow-wrap:anywhere}
+.seitenleiste{background:var(--weiss);border-right:1px solid var(--feld);padding:24px 14px;position:relative}
+.seitenleiste .marke{font-size:20px;font-weight:700;color:var(--carbon);margin-bottom:22px}
+.seitenleiste > div:not(.marke,.hinweis){display:flex;gap:10px;padding:7px 8px;color:var(--tinte);text-decoration:none;font-size:14px;border-bottom:1px solid #ECEDF2}
+.seitenleiste > div:not(.marke,.hinweis) b{font-size:10px;color:var(--carbon);width:18px;font-variant-numeric:tabular-nums}
+.seitenleiste > div:not(.marke,.hinweis).an{background:#E4E7F5;font-weight:600}
+.seitenleiste .hinweis{margin:18px 8px;font-size:11px;color:#525675}
 main{padding:28px 30px}
 .bogen{background:var(--weiss);border:1px solid var(--feld);height:100%;position:relative}
 .bogen:before{content:"";position:absolute;left:0;top:0;bottom:0;width:26px;border-right:1px dashed var(--feld);background:radial-gradient(circle,#E9EAEF 4px,transparent 5px) 0 10px/26px 36px repeat-y}
@@ -37,35 +37,39 @@ aside{padding:28px 30px 0 0;position:relative}
 aside h2{font-size:13px;color:var(--carbon);margin-bottom:10px;display:flex;justify-content:space-between}
 .beleg{position:absolute;left:0;right:30px;background:var(--gelb);border:1px solid #D9C979;padding:16px 18px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
 .beleg .bk{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #CDBB66;padding-bottom:8px;margin-bottom:10px;font-size:11px}
-.beleg .bk small{display:block;color:#7A6A1E;font-size:10px}
+.beleg .bk small{display:block;color:#615315;font-size:10px}
 .beleg .t{font-size:17px;font-weight:600;line-height:1.3;margin-bottom:8px}
 .beleg .zitat{font-size:12px;color:#5C5020;border-left:3px solid #CDBB66;padding-left:10px;margin-bottom:14px}
-.knopf{display:inline-block;background:var(--carbon);color:#fff;border:0;font:inherit;padding:7px 14px;font-weight:600;border-radius:3px;margin-right:6px;cursor:pointer}
-.knopf.leer{background:none;color:var(--tinte);border:1px solid #B9A956}
-.stempel{position:absolute;right:16px;top:58px;color:var(--stempel);border:3px solid var(--stempel);padding:4px 10px;font-weight:800;font-size:15px;letter-spacing:.06em;transform:rotate(-8deg);opacity:.85}
+.stempel{display:inline-block;margin-top:8px;color:var(--stempel);border:3px solid var(--stempel);padding:4px 10px;font-weight:800;font-size:15px;letter-spacing:.06em;transform:rotate(-8deg);opacity:.85}
 :focus-visible{outline:2px solid var(--carbon);outline-offset:2px}
-@media (max-width:900px){
+body > *{min-width:0}
+@media (max-width:1360px){
  body{width:auto;height:auto;min-height:100vh;display:block;overflow:auto}
- nav{padding:16px}
+ .seitenleiste{padding:16px}
  main{padding:16px}
  .bogen{height:auto;min-height:auto}
- .kopf{grid-template-columns:1fr 1fr}
+ .kopf{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
  .f.titel{grid-column:1 / -1}
- .z{grid-template-columns:40px 60px 1fr;gap:0}
- .z .pr,.z .st{display:none}
- .z.kopfz{grid-template-columns:40px 60px 1fr}
+ .f{padding:8px;overflow-wrap:anywhere}
+ .f b{font-size:clamp(16px,4vw,22px)}
+ .z > *{padding:4px;overflow-wrap:anywhere}
+ .z{grid-template-columns:36px 54px minmax(0,1fr)}
+ .z .pr,.z .st{grid-column:3;margin:4px 0}
+ .z .st{transform:none}
+ .z .st:empty{border:0}
+ .z.kopfz > :nth-child(n+4){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  aside{padding:16px;position:static}
+ .beleg[aria-hidden]{display:none}
  .beleg{position:static!important;margin-bottom:12px;height:auto!important;transform:none!important}
- .stempel{position:static;display:inline-block;margin-top:10px}
 }
 </style></head><body>
 <a class="skip" href="#main">Zum Inhalt springen</a>
-<nav aria-label="Hauptnavigation">
+<div class="seitenleiste">
  <div class="marke">Takt</div>
- <a class="an" href="#main" aria-current="page"><b>01</b>Heute</a><a href="#main"><b>02</b>Eingang</a><a href="#main"><b>03</b>Demnächst</a><a href="#main"><b>04</b>Kalender</a><a href="#main"><b>05</b>Belege · 7</a><a href="#main"><b>06</b>Dateien</a><a href="#main"><b>07</b>Erledigt</a>
- <div class="hinweis">Beispieldaten · Skizze</div>
-</nav>
-<main id="main"><div class="bogen">
+ <div class="an"><b>01</b>Heute</div><div><b>02</b>Eingang</div><div><b>03</b>Demnächst</div><div><b>04</b>Kalender</div><div><b>05</b>Belege · 7</div><div><b>06</b>Dateien</div><div><b>07</b>Erledigt</div>
+ <div class="hinweis">Statische Skizze</div>
+</div>
+<main id="main" tabindex="-1"><div class="bogen">
  <div class="kopf">
   <div class="f titel"><small>Feld 1 · Tagesplan</small><h1>Heute</h1></div>
   <div class="f"><small>Feld 2 · Datum</small><b>10.12.2026</b></div>
@@ -89,7 +93,7 @@ aside h2{font-size:13px;color:var(--carbon);margin-bottom:10px;display:flex;just
   <div class="bk"><div><small>Quelle</small>Apple Mail</div><div><small>Eingang</small>09.12. · 14:02</div></div>
   <div class="t">Rückmeldung zum Gesprächstermin bis Freitag senden</div>
   <div class="zitat">„… bitte geben Sie uns bis Freitag Bescheid, ob der Termin passt.“</div>
-  <button class="knopf" type="button">Übernehmen</button><button class="knopf leer" type="button">Original öffnen</button>
+
   <div class="stempel">GEPRÜFT</div>
  </div>
 </aside>

@@ -6,6 +6,7 @@ struct GoalCanvasView: View {
     var createTask: (UUID?, UUID?) -> Void
 
     @State private var includeStandalone = false
+    @State private var showLegend = false
     @State private var selection: UUID?
     @State private var move: CanvasMove?
     @State private var sheet: GoalCanvasSheet?
@@ -18,22 +19,36 @@ struct GoalCanvasView: View {
     var body: some View {
         let layout = GoalCanvasLayout(goals: goals, tasks: tasks, links: links,
                                       stored: store.current.positions, includeStandalone: includeStandalone)
-        VStack(spacing: 0) {
-            controls
-            Divider()
-            HStack(spacing: 0) {
-                if layout.nodes.isEmpty {
-                    emptyBoard
-                } else {
-                    board(layout)
+        GeometryReader { viewport in
+            VStack(spacing: 0) {
+                controls
+                Divider()
+                HStack(spacing: 0) {
+                    if layout.nodes.isEmpty {
+                        GeometryReader { area in
+                            ScrollView {
+                                emptyBoard.frame(maxWidth: .infinity, minHeight: area.size.height)
+                            }
+                        }
+                    } else {
+                        board(layout)
+                    }
+                    if let node = layout.nodes.first(where: { $0.id == selection }) {
+                        Divider()
+                        inspector(node, layout: layout)
+                    }
                 }
-                if let node = layout.nodes.first(where: { $0.id == selection }) {
-                    Divider()
-                    inspector(node, layout: layout)
+                Divider()
+                if TextSize.factor > 1.4 {
+                    DisclosureGroup("Linien und Pfeile", isExpanded: $showLegend) { legend }
+                        .font(.system(size: TextSize.caption, weight: .medium))
+                        .padding(8)
+                        .background(Tone.raised)
+                } else {
+                    legend
                 }
             }
-            Divider()
-            legend
+            .frame(width: viewport.size.width, height: viewport.size.height)
         }
         .background(Tone.panel)
         .clipShape(RoundedRectangle(cornerRadius: Radius.card))
@@ -89,6 +104,7 @@ struct GoalCanvasView: View {
             }
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) { toolbarActions }
+                    .labelStyle(.iconOnly)
                 standaloneToggle
             }
         }
@@ -101,9 +117,10 @@ struct GoalCanvasView: View {
         Button {
             sheet = .goal(Goal(title: ""), existing: false)
         } label: {
-            Label("Neues Ziel", systemImage: "plus")
+            Label("Neues Ziel", systemImage: "scope")
         }
         .buttonStyle(ActionStyle(primary: true, compact: true))
+        .help("Neues Ziel")
         Button {
             includeStandalone = true
             createTask(nil, nil)
@@ -112,6 +129,7 @@ struct GoalCanvasView: View {
         }
         .buttonStyle(ActionStyle(compact: true))
         .accessibilityLabel("Neue Aufgabe")
+        .help("Neue Aufgabe")
         Button {
             sheet = .link()
         } label: {
@@ -119,6 +137,7 @@ struct GoalCanvasView: View {
         }
         .buttonStyle(ActionStyle(compact: true))
         .disabled(tasks.count < 2)
+        .accessibilityLabel("Aufgaben verknüpfen")
         .help("Vorhandene Aufgaben als Vorgänger und Nachfolger verbinden")
     }
 
@@ -126,7 +145,7 @@ struct GoalCanvasView: View {
         Toggle("Unverbundene Aufgaben zeigen", isOn: $includeStandalone)
             .toggleStyle(.checkbox)
             .font(.system(size: TextSize.small))
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var emptyBoard: some View {
@@ -135,30 +154,41 @@ struct GoalCanvasView: View {
                 .font(.system(size: TextSize.page, weight: .light)).foregroundStyle(Tone.blue)
                 .accessibilityHidden(true)
             Text("Dein Canvas ist leer").font(.system(size: TextSize.heading, weight: .semibold))
-            Text("Lege ein Ziel an oder verknüpfe vorhandene Aufgaben.")
+            Text(tasks.count < 2 ? "Lege ein Ziel an. Wähle es aus und füge über „Neue Aufgabe“ zwei Schritte hinzu." : "Ordne Aufgaben einem Ziel zu oder lege ihre Reihenfolge fest.")
                 .font(.system(size: TextSize.small)).foregroundStyle(Tone.muted)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 8) {
-                exampleNode("Wohnung kündigen", color: Tone.pine)
-                Image(systemName: "arrow.right").foregroundStyle(Tone.muted).accessibilityHidden(true)
-                exampleNode("Schlüsselübergabe", color: Tone.blue)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { exampleSequence(direction: "arrow.right") }
+                VStack(spacing: 8) { exampleSequence(direction: "arrow.down") }
             }
             .padding(.top, 4)
-            Text("Der Pfeil ist die Vorgänger-Beziehung: links zuerst erledigen. Beide Aufgaben hängen am Ziel „Umzug abschließen“.")
+            Text("Das Ziel „Umzug abschließen“ fasst beide Aufgaben zusammen. Der Pfeil zeigt die Reihenfolge. Erst wenn die Wohnung gekündigt ist, steht die Schlüsselübergabe an.")
                 .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button("Neues Ziel") { sheet = .goal(Goal(title: ""), existing: false) }
-                    .buttonStyle(ActionStyle(primary: true, compact: true))
-                Button("Aufgabe verknüpfen") { sheet = .link() }
-                    .buttonStyle(ActionStyle(compact: true))
-                    .disabled(tasks.count < 2)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { firstSteps }
+                VStack(spacing: 8) { firstSteps }
             }
             .padding(.top, 4)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var firstSteps: some View {
+        Button("Neues Ziel") { sheet = .goal(Goal(title: ""), existing: false) }
+            .buttonStyle(ActionStyle(primary: true, compact: true))
+        if tasks.count >= 2 {
+            Button("Aufgaben verknüpfen") { sheet = .link() }
+                .buttonStyle(ActionStyle(compact: true))
+        }
+    }
+
+    @ViewBuilder private func exampleSequence(direction: String) -> some View {
+        exampleNode("Wohnung kündigen", color: Tone.pine)
+        Image(systemName: direction).foregroundStyle(Tone.muted).accessibilityHidden(true)
+        exampleNode("Schlüsselübergabe", color: Tone.blue)
     }
 
     private func exampleNode(_ title: String, color: Color) -> some View {
@@ -171,10 +201,13 @@ struct GoalCanvasView: View {
 
     private func board(_ layout: GoalCanvasLayout) -> some View {
         GeometryReader { proxy in
-            let points = move.map { active in
+            let positions = move.map { active in
                 layout.points.merging([active.id: active.point]) { _, point in point }
             } ?? layout.points
-            let extent = layout.extent
+            // Gespeicherte Positionen bleiben in den ursprünglichen Blattkoordinaten.
+            let scale = TextSize.factor
+            let points = positions.mapValues { CanvasPoint(x: $0.x * scale, y: $0.y * scale) }
+            let extent = CGSize(width: layout.extent.width * scale, height: layout.extent.height * scale)
             ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
                     GoalCanvasLines(points: points, edges: layout.edges, selection: move?.id ?? selection)
@@ -217,6 +250,18 @@ struct GoalCanvasView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onMoveCommand { direction in
+                let delta: CGSize
+                switch direction {
+                case .left: delta = CGSize(width: -24, height: 0)
+                case .right: delta = CGSize(width: 24, height: 0)
+                case .up: delta = CGSize(width: 0, height: -24)
+                case .down: delta = CGSize(width: 0, height: 24)
+                @unknown default: return
+                }
+                nudge(node, from: start, by: delta)
+            }
+            .accessibilityHint("Mit den Pfeiltasten verschieben")
             .accessibilityAddTraits(selection == node.id ? [.isSelected] : [])
             .accessibilityAction(named: Text("Nach links verschieben")) {
                 store.setCanvasPosition(node.id, position: start.offset(by: CGSize(width: -24, height: 0)))
@@ -233,21 +278,21 @@ struct GoalCanvasView: View {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: TextSize.caption))
                 .foregroundStyle(Tone.muted)
-                .frame(width: 26, height: GoalCanvasLayout.nodeHeight)
+                .frame(width: max(26, TextSize.scaled(20)), height: GoalCanvasLayout.nodeHeight * TextSize.factor)
                 .contentShape(Rectangle())
                 .help("Knoten verschieben")
                 .accessibilityHidden(true)
                 .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("Ziel-Canvas"))
                     .onChanged { value in
-                        move = CanvasMove(id: node.id, point: start.offset(by: value.translation))
+                        move = CanvasMove(id: node.id, point: start.dragged(by: value.translation))
                     }
                     .onEnded { value in
-                        store.setCanvasPosition(node.id, position: start.offset(by: value.translation))
+                        store.setCanvasPosition(node.id, position: start.dragged(by: value.translation))
                         selection = node.id
                         move = nil
                     })
         }
-        .frame(width: GoalCanvasLayout.nodeWidth, height: GoalCanvasLayout.nodeHeight)
+        .frame(width: GoalCanvasLayout.nodeWidth * TextSize.factor, height: GoalCanvasLayout.nodeHeight * TextSize.factor)
         .background(Tone.raised, in: RoundedRectangle(cornerRadius: Radius.card))
         .overlay {
             RoundedRectangle(cornerRadius: Radius.card)
@@ -278,7 +323,7 @@ struct GoalCanvasView: View {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(node.caption).font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
-                        Text(node.title).font(.system(size: TextSize.heading, weight: .semibold))
+                        Text(node.title).font(.system(size: TextSize.heading, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                     }
                     Spacer(minLength: 0)
@@ -431,7 +476,7 @@ struct GoalCanvasView: View {
 
     @ViewBuilder private var legendLabels: some View {
         Label {
-            Text("Zielstruktur")
+            Text("Gehört zum Ziel")
         } icon: {
             Path { path in
                 path.move(to: CGPoint(x: 0, y: 5))
@@ -442,7 +487,7 @@ struct GoalCanvasView: View {
         }
         .foregroundStyle(Tone.pine)
         Label("Vorgänger → Nachfolger", systemImage: "arrow.right").foregroundStyle(Tone.blue)
-        Label("Knoten am Griff verschieben", systemImage: "line.3.horizontal")
+        Label("Griff oder Pfeiltasten", systemImage: "line.3.horizontal")
     }
 }
 
@@ -466,6 +511,10 @@ private struct CanvasMove {
 }
 
 private extension CanvasPoint {
+    func dragged(by translation: CGSize) -> Self {
+        offset(by: CGSize(width: translation.width / TextSize.factor, height: translation.height / TextSize.factor))
+    }
+
     func offset(by offset: CGSize) -> Self {
         CanvasPoint(x: x + offset.width, y: y + offset.height).contained
     }
@@ -600,7 +649,7 @@ private struct GoalCanvasLines: View {
                 let emphasized = edge.from == selection || edge.to == selection
                 let stroke = StrokeStyle(lineWidth: emphasized ? 2 : 1.35,
                                          lineCap: .round, dash: edge.dependency ? [] : [4, 4])
-                context.stroke(path.curve, with: .color(color.opacity(emphasized ? 1 : 0.72)), style: stroke)
+                context.stroke(path.curve, with: .color(color), style: stroke)
                 if edge.dependency {
                     context.stroke(path.arrow, with: .color(color),
                                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
@@ -614,10 +663,10 @@ private struct GoalCanvasLines: View {
     private static func path(from: CanvasPoint, to: CanvasPoint) -> (curve: Path, arrow: Path) {
         let dx = to.x - from.x
         let dy = to.y - from.y
-        let horizontal = abs(dx) >= GoalCanvasLayout.nodeWidth + 14 || abs(dy) < GoalCanvasLayout.nodeHeight
+        let horizontal = abs(dx) >= GoalCanvasLayout.nodeWidth * TextSize.factor + 14 || abs(dy) < GoalCanvasLayout.nodeHeight * TextSize.factor
         let direction: CGFloat = (horizontal ? dx : dy) >= 0 ? 1 : -1
-        let width = GoalCanvasLayout.nodeWidth / 2 + 1
-        let height = GoalCanvasLayout.nodeHeight / 2 + 1
+        let width = GoalCanvasLayout.nodeWidth * TextSize.factor / 2 + 1
+        let height = GoalCanvasLayout.nodeHeight * TextSize.factor / 2 + 1
         let start = CGPoint(x: from.x + (horizontal ? width * direction : 0),
                             y: from.y + (horizontal ? 0 : height * direction))
         let end = CGPoint(x: to.x - (horizontal ? (width + 4) * direction : 0),

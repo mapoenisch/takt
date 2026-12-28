@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Takt · Abreißkalender (Skizze)</title>
 <style>
-:root{--kobalt:#1F3FA8;--kobalt-tief:#18338A;--blatt:#F3F2EE;--druck:#16171A;--rot:#D2261E;--grau:#8A8F99;--linie:#D9D7D0;color-scheme:light}
+:root{--kobalt:#1F3FA8;--kobalt-tief:#18338A;--blatt:#F3F2EE;--druck:#16171A;--rot:#D2261E;--grau:#595E67;--linie:#D9D7D0;color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
 .skip{position:absolute;left:8px;top:-60px;z-index:9;background:#fff;color:var(--druck);padding:8px 14px;border-radius:6px;font-weight:600}
 .skip:focus{top:8px}
-body{width:1440px;height:900px;background:var(--kobalt);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--druck);display:grid;grid-template-columns:220px 1fr 340px;overflow:hidden}
+body{min-height:100vh;background:var(--kobalt);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--druck);display:grid;grid-template-columns:220px 1fr 340px;overflow-wrap:anywhere}
 .cond{font-family:"Helvetica Neue",sans-serif;font-stretch:condensed;font-weight:700}
-nav{padding:28px 18px;color:#fff}
-nav .marke{font-size:22px;font-weight:700;margin-bottom:28px;display:flex;gap:10px;align-items:center}
-nav .marke i{width:22px;height:22px;border:2px solid #fff;border-top-width:6px;border-radius:3px;display:block}
-nav a{display:flex;justify-content:space-between;padding:7px 10px;border-radius:6px;color:#DDE3F7;text-decoration:none;font-size:14px}
-nav a.an{background:var(--kobalt-tief);color:#fff;font-weight:600}
-nav small{display:block;margin:26px 10px 8px;color:#9FB0E3;font-size:11px;letter-spacing:.02em}
+.seitenleiste{padding:28px 18px;color:#fff}
+.seitenleiste .marke{font-size:22px;font-weight:700;margin-bottom:28px;display:flex;gap:10px;align-items:center}
+.seitenleiste .marke i{width:22px;height:22px;border:2px solid #fff;border-top-width:6px;border-radius:3px;display:block}
+.seitenleiste > div:not(.marke,.hinweis){display:flex;justify-content:space-between;padding:7px 10px;border-radius:6px;color:#DDE3F7;text-decoration:none;font-size:14px}
+.seitenleiste > div:not(.marke,.hinweis).an{background:var(--kobalt-tief);color:#fff;font-weight:600}
+.seitenleiste small{display:block;margin:26px 10px 8px;color:#CFD8FA;font-size:11px;letter-spacing:.02em}
 main{position:relative;padding:34px 40px 0}
 .stapel{position:absolute;left:52px;right:28px;top:46px;bottom:-10px;background:#E6E4DD;border-radius:4px}
 .stapel.zwei{left:46px;right:34px;top:40px;background:#ECEAE4}
@@ -30,7 +30,7 @@ main{position:relative;padding:34px 40px 0}
 .ev{position:absolute;left:66px;right:0;border-left:4px solid var(--druck);background:#fff;padding:6px 12px;font-size:14px;font-weight:600}
 .ev em{display:block;font-style:normal;font-weight:400;font-size:12px;color:#4A4E57}
 .ev.rot{border-color:var(--rot)}
-.ueber{position:absolute;right:-12px;bottom:58px;background:var(--rot);color:#fff;padding:7px 14px;font-weight:600;font-size:13px;transform:rotate(-1.5deg)}
+.ueber{position:absolute;right:0;bottom:24px;background:var(--rot);color:#fff;padding:7px 14px;font-weight:600;font-size:13px;transform:rotate(-1.5deg)}
 aside{padding:34px 26px 0 0;color:#fff}
 .morgen{background:#ECEAE4;color:var(--druck);border-radius:4px;padding:16px 18px;margin-bottom:14px}
 .morgen .z{font-size:56px;line-height:.9}
@@ -40,49 +40,50 @@ aside{padding:34px 26px 0 0;color:#fff}
 .vor h2 span{background:var(--druck);color:#fff;border-radius:3px;padding:0 7px;font-size:12px}
 .vor .q{font-size:11px;color:var(--grau);margin-bottom:4px}
 .vor .t{font-size:16px;font-weight:600;line-height:1.3;margin-bottom:14px}
-.knopf{display:inline-block;background:var(--kobalt);color:#fff;border:0;font:inherit;border-radius:5px;padding:7px 14px;font-weight:600;margin-right:6px;cursor:pointer}
-.knopf:focus-visible,.vor :focus-visible,nav a:focus-visible{outline:2px solid var(--druck);outline-offset:2px}
-.knopf.leer{background:none;color:var(--druck);border:1px solid #BDBAB2}
-.hinweis{position:absolute;left:24px;bottom:16px;color:#9FB0E3;font-size:11px}
-@media (max-width:900px){
+.hinweis{margin:18px 10px;color:#CFD8FA;font-size:11px}
+body > *{min-width:0}
+@media (max-width:1360px){
  body{width:auto;height:auto;min-height:100vh;display:block;overflow:auto}
- nav{padding:18px 16px}
- nav .marke{margin-bottom:14px}
+ .seitenleiste{padding:18px 16px}
+ .seitenleiste .marke{margin-bottom:14px}
  main{padding:20px 16px 0}
  .stapel{display:none}
  .blatt{padding:0 18px}
  .perfo{margin:0 -18px}
  .kopf{flex-wrap:wrap;gap:14px}
- .zahl{font-size:96px}
- .ev{position:static;margin:8px 0 8px 56px;height:auto!important}
- .raster .std{grid-template-columns:56px 1fr}
+ .ev{position:static;margin:8px 0;min-height:0!important}
+ .raster .std{display:none}
+ .ueber{position:static;display:inline-block;margin:12px 0;transform:none}
+ .zahl{font-size:82px}
  aside{padding:20px 16px}
- .vor h3{flex-wrap:wrap;gap:6px}
+ .vor h2{flex-wrap:wrap;gap:6px}
+ .vor h2 span{white-space:nowrap}
+ .vor h2 span{white-space:nowrap}
  .hinweis{position:static;margin-top:18px}
 }
 </style></head><body>
 <a class="skip" href="#main">Zum Inhalt springen</a>
-<nav aria-label="Hauptnavigation">
+<div class="seitenleiste">
  <div class="marke"><i aria-hidden="true"></i>Takt</div>
- <a class="an" href="#main" aria-current="page">Heute <span>10</span></a><a href="#main">Eingang <span>3</span></a><a href="#main">Demnächst</a><a href="#main">Woche</a><a href="#main">Vorschläge <span>7</span></a><a href="#main">Dateien</a><a href="#main">Abgerissen</a>
- <small>Projekte</small><a href="#main">Weiterbildung</a><a href="#main">Bewerbungen</a><a href="#main">Haushalt</a>
- <div class="hinweis">Beispieldaten · Skizze</div>
-</nav>
-<main id="main">
+ <div class="an">Heute <span>10</span></div><div>Eingang <span>3</span></div><div>Demnächst</div><div>Woche</div><div>Vorschläge <span>7</span></div><div>Dateien</div><div>Abgerissen</div>
+ <small>Projekte</small><div>Weiterbildung</div><div>Bewerbungen</div><div>Haushalt</div>
+ <div class="hinweis">Statische Skizze</div>
+</div>
+<main id="main" tabindex="-1">
  <div class="stapel"></div><div class="stapel zwei"></div>
  <div class="blatt">
   <div class="perfo"></div>
   <div class="kopf">
-   <h1 class="zahl cond">10</h1>
+   <h1 class="zahl cond" aria-label="Donnerstag, 10. Dezember 2026">10</h1>
    <div><div class="wt">Donnerstag</div><div class="mo">Dezember 2026 · KW 50</div></div>
    <div class="kap">Verplant<b>6 h 15 von 7 h</b></div>
   </div>
-  <div class="raster" aria-label="Tagesplan">
-   <div class="std"><span>08:00</span></div><div class="std"><span>09:00</span></div><div class="std"><span>10:00</span></div><div class="std"><span>11:00</span></div><div class="std"><span>12:00</span></div><div class="std"><span>13:00</span></div><div class="std"><span>14:00</span></div><div class="std"><span>15:00</span></div><div class="std"><span>16:00</span></div><div class="std"><span>17:00</span></div>
-   <div class="ev" style="top:26px;height:52px">Morgendurchsicht<em>08:30 · 30 min · Vorschläge prüfen</em></div>
-   <div class="ev" style="top:104px;height:104px">Live-Session Modul 4<em>09:30 – 11:30 · Weiterbildung</em></div>
-   <div class="ev rot" style="top:260px;height:52px">Task Sheet 4.2 abgeben<em>fällig 13:00 · hohe Priorität</em></div>
-   <div class="ev" style="top:364px;height:78px">CRM-Übung HubSpot<em>14:00 – 15:30</em></div>
+  <div class="raster" role="region" aria-label="Tagesplan">
+   <div class="std" aria-hidden="true"><span>08:00</span></div><div class="std" aria-hidden="true"><span>09:00</span></div><div class="std" aria-hidden="true"><span>10:00</span></div><div class="std" aria-hidden="true"><span>11:00</span></div><div class="std" aria-hidden="true"><span>12:00</span></div><div class="std" aria-hidden="true"><span>13:00</span></div><div class="std" aria-hidden="true"><span>14:00</span></div><div class="std" aria-hidden="true"><span>15:00</span></div><div class="std" aria-hidden="true"><span>16:00</span></div><div class="std" aria-hidden="true"><span>17:00</span></div>
+   <div class="ev" style="top:26px;min-height:52px">Morgendurchsicht<em>08:30 · 30 min · Vorschläge prüfen</em></div>
+   <div class="ev" style="top:78px;min-height:104px">Live-Session Modul 4<em>09:30 – 11:30 · Weiterbildung</em></div>
+   <div class="ev rot" style="top:260px;min-height:52px">Task Sheet 4.2 abgeben<em>fällig 13:00 · hohe Priorität</em></div>
+   <div class="ev" style="top:364px;min-height:78px">CRM-Übung HubSpot<em>14:00 – 15:30</em></div>
   </div>
   <div class="ueber">+ 45 min passen nicht mehr aufs Blatt</div>
  </div>
@@ -93,7 +94,7 @@ aside{padding:34px 26px 0 0;color:#fff}
   <h2>Vorschlag prüfen <span>1 / 7</span></h2>
   <div class="q">Quelle: Apple Mail · 09.12., 14:02</div>
   <div class="t">Rückmeldung zum Gesprächstermin bis Freitag senden</div>
-  <button class="knopf" type="button">Übernehmen</button><button class="knopf leer" type="button">Quelle ansehen</button>
+
  </div>
 </aside>
 </body></html>

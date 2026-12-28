@@ -9,11 +9,20 @@ var plannerCalendar: Calendar {
     return calendar
 }
 
+private let displayFormatters: NSCache<NSString, DateFormatter> = {
+    let cache = NSCache<NSString, DateFormatter>()
+    cache.countLimit = 64
+    return cache
+}()
+
 func displayDate(_ date: Date, _ format: String, timeZone: TimeZone = berlin) -> String {
+    let key = "\(timeZone.identifier)|\(format)" as NSString
+    if let cached = displayFormatters.object(forKey: key) { return cached.string(from: date) }
     let formatter = DateFormatter()
     formatter.locale = german
     formatter.timeZone = timeZone
     formatter.dateFormat = format
+    displayFormatters.setObject(formatter, forKey: key)
     return formatter.string(from: date)
 }
 

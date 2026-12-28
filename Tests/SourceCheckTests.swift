@@ -30,10 +30,49 @@ struct SourceCheckTests {
         workspace.entries[0].completed = .now
         precondition(PlannerStore.newSuggestions([repeated, different], in: workspace).map(\.id) == [different.id])
 
+        let project = Project(name: "Müller", connection: ProjectConnection(directory: "/test", scan: true))
+        let openTask = Entry(title: "Bericht", project: project.id)
+        let closedTask = Entry(title: "Erledigt", completed: .now)
+        let plan = Workspace(entries: [openTask, closedTask], projects: [project])
+        precondition(SourceKind.folders.isEnabled(in: plan) && !SourceKind.github.isEnabled(in: plan))
+        var disabled = plan
+        disabled.projects[0].connection?.scan = false
+        precondition(!SourceKind.folders.isEnabled(in: disabled))
+
+        var change = Suggestion(id: "change", entry: openTask, reason: "Frist prüfen", targetEntryID: openTask.id)
+        let valid = change
+        change.id = "closed"
+        change.targetEntryID = closedTask.id
+        var orphan = Suggestion(id: "orphan", entry: Entry(title: "Neu", project: UUID()), reason: "Postfach")
+        let accepted = PlannerStore.newSuggestions([change, valid, orphan, valid], in: plan)
+        orphan.entry.project = nil
+        precondition(accepted == [valid, orphan])
+
+        let file = ImportedFile(name: "Anlage", storedName: "A", sha256: "", sourceURL: URL(fileURLWithPath: "/test"))
+        let index = SearchIndex(entries: plan.entries, proposals: [valid], files: [file], projects: plan.projects)
+        func matches(_ text: String) -> SearchIndex.Hits {
+            index.results(for: text, entries: plan.entries, suggestions: [valid], files: [file])
+        }
+        precondition(matches("müller  BERICHT").items == [openTask])
+        precondition(matches("Frist\tMüller").proposals == [valid])
+        precondition(matches("anlage").documents == [file])
+        precondition(matches("Bericht Frist").items.isEmpty)
+        precondition(displayDate(.init(timeIntervalSince1970: 0), "HH:mm") == "01:00")
+
+        precondition(displayDate(.init(timeIntervalSince1970: 0), "HH:mm", timeZone: TimeZone(secondsFromGMT: 0)!) == "00:00")
         let planner = PlannerStore()
         planner.leaveDemo()
         planner.changeSettings { $0.daily = false }
         planner.showDemo()
+        let demo = planner.current
+        let low = Suggestion(id: "low", entry: Entry(title: "Später"), reason: "Test", priorityHint: 1)
+        let high = Suggestion(id: "high", entry: Entry(title: "Zuerst"), reason: "Test", priorityHint: 20)
+        planner.update { $0.suggestions = [low, high] }
+        precondition(planner.suggestions == [high, low])
+        planner.update { $0.suggestions[0].priorityHint = 20 }
+        precondition(planner.suggestions.map(\.id) == [low.id, high.id])
+        planner.update { $0 = demo }
+
         planner.changeSettings { $0.daily = true }
         precondition(!planner.data.settings.daily)
         planner.leaveDemo()

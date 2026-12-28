@@ -30,7 +30,7 @@ struct CalendarWorkspaceView: View {
             let period = range
             let occurrences = visibleOccurrences(in: period.interval)
             VStack(spacing: 0) {
-                toolbar(period, inlineSidebar: inlineSidebar)
+                toolbar(period, inlineSidebar: inlineSidebar, compact: geometry.size.width < 580 * TextSize.factor)
                 Rectangle().fill(Tone.line).frame(height: 1)
                 if planTask != nil { taskTray }
                 HStack(spacing: 0) {
@@ -79,7 +79,28 @@ struct CalendarWorkspaceView: View {
         .background(Tone.panel)
     }
 
-    private func toolbar(_ period: CalendarDateRange, inlineSidebar: Bool) -> some View {
+    private func toolbar(_ period: CalendarDateRange, inlineSidebar: Bool, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if compact { periodHeading(period) }
+            toolbarButtons(period, inlineSidebar: inlineSidebar, compact: compact)
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 11)
+        .frame(minHeight: 57)
+    }
+
+    private func periodHeading(_ period: CalendarDateRange) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(periodTitle(period))
+                .font(.system(size: TextSize.display, weight: .semibold)).tracking(-0.55)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if let subtitle = periodSubtitle(period) {
+                Text(subtitle).font(.system(size: TextSize.caption, weight: .medium)).foregroundStyle(Tone.muted)
+            }
+        }
+    }
+
+    private func toolbarButtons(_ period: CalendarDateRange, inlineSidebar: Bool, compact: Bool) -> some View {
         HStack(spacing: 9) {
             if !inlineSidebar {
                 Button { showSidebar.toggle() } label: { Image(systemName: "sidebar.left") }
@@ -99,14 +120,7 @@ struct CalendarWorkspaceView: View {
                 navButton("chevron.left", label: "Vorheriger Zeitraum") { move(-1, period: period) }
                 navButton("chevron.right", label: "Nächster Zeitraum") { move(1, period: period) }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(periodTitle(period)).font(.system(size: TextSize.display, weight: .semibold)).tracking(-0.55)
-                    .lineLimit(1).minimumScaleFactor(0.65).accessibilityAddTraits(.isHeader)
-                if let subtitle = periodSubtitle(period) {
-                    Text(subtitle).font(.system(size: TextSize.caption, weight: .medium)).foregroundStyle(Tone.muted)
-                        .lineLimit(1)
-                }
-            }
+            if !compact { periodHeading(period) }
             Spacer(minLength: 4)
             Button {
                 peopleQuery = ""
@@ -144,14 +158,16 @@ struct CalendarWorkspaceView: View {
                 let hour = min(max(preferences.startHour, 0), 23)
                 create(CalendarDateRange.date(on: base, minute: hour * 60, calendar: calendar) ?? base, true)
             } label: {
-                Label("Termin", systemImage: "plus")
+                if compact {
+                    Image(systemName: "plus")
+                } else {
+                    Label("Termin", systemImage: "plus")
+                }
             }
             .buttonStyle(ActionStyle(primary: true, compact: true))
             .accessibilityLabel("Termin erstellen")
+            .help("Termin erstellen")
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 11)
-        .frame(minHeight: 57)
     }
 
     @ViewBuilder private func content(_ period: CalendarDateRange, occurrences: [CalendarOccurrence]) -> some View {
@@ -619,59 +635,51 @@ private struct CalendarTimeGrid: View {
     let planTask: ((UUID, Date?) -> Bool)?
 
     @State private var scrollerInset: CGFloat = 0
-    /// Gewählte Stunde je Tag für den einen zugänglichen Erstellen-Befehl im Tageskopf.
-    @State private var createHours: [Date: Int] = [:]
-    private let gutter: CGFloat = 66
-    private let hourHeight: CGFloat = 57
-    private let allDayRowHeight: CGFloat = 23
+    @State private var selectedMinutes: [Date: Int] = [:]
+    @FocusState private var creationFocus: Date?
+    private var gutter: CGFloat { max(66, TextSize.scaled(66)) }
+    private var hourHeight: CGFloat { TextSize.scaled(57) }
+    private var allDayRowHeight: CGFloat { TextSize.scaled(23) }
     private var calendar: Calendar { preferences.calendar }
 
     var body: some View {
         GeometryReader { geometry in
-            let minimumWidth = gutter + CGFloat(dates.count) * 76 + scrollerInset
+            let minimumWidth = gutter + CGFloat(dates.count) * max(112, TextSize.scaled(112)) + scrollerInset
             let width = max(minimumWidth, geometry.size.width)
+            let compactHeight = geometry.size.height < TextSize.scaled(260)
             if minimumWidth > geometry.size.width + 0.1 {
-                ScrollView(.horizontal) {
-                    grid(width: width)
-                }
-                .overlay(alignment: .trailing) {
-                    // Die Woche läuft seitlich weiter: Kante und ein Weg in die Tagesansicht.
-                    HStack(spacing: 0) {
-                        LinearGradient(colors: [Tone.canvas.opacity(0), Tone.canvas],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 42)
+                VStack(spacing: 0) {
+                    HStack {
+                        Label("Weitere Tage seitlich", systemImage: "arrow.left.and.right")
+                            .foregroundStyle(Tone.muted)
+                        Spacer(minLength: 4)
                         Button { select(selection) } label: {
-                            HStack(spacing: 3) {
-                                Text("Tag").font(.system(size: TextSize.caption, weight: .semibold))
-                                Image(systemName: "chevron.right")
-                            }
-                            .padding(.horizontal, 8)
-                            .frame(height: 26)
-                            .background(Tone.raised, in: Capsule())
-                            .overlay { Capsule().strokeBorder(Tone.line) }
+                            Label("Tag", systemImage: "calendar.day.timeline.left")
                         }
-                        .buttonStyle(.plain)
-                        .help("Tagesansicht öffnen – weitere Tage sind seitlich erreichbar")
+                        .buttonStyle(ActionStyle(compact: true))
+                        .help("Tagesansicht öffnen")
                         .accessibilityLabel("Tagesansicht öffnen")
-                        .padding(.trailing, 6)
                     }
-                    .frame(maxHeight: .infinity, alignment: .center)
+                    .font(.system(size: TextSize.caption))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Tone.panel)
+                    ScrollView(.horizontal) { grid(width: width, compactHeight: compactHeight) }
                 }
             } else {
-                grid(width: width)
+                grid(width: width, compactHeight: compactHeight)
             }
         }
         .background(Tone.canvas)
     }
 
-    private func grid(width: CGFloat) -> some View {
+    private func grid(width: CGFloat, compactHeight: Bool) -> some View {
         let contentWidth = width - scrollerInset
         let columnWidth = (contentWidth - gutter) / CGFloat(max(dates.count, 1))
-        return VStack(alignment: .leading, spacing: hourHeight / 2) {
+        return VStack(alignment: .leading, spacing: compactHeight ? 4 : hourHeight / 2) {
             VStack(spacing: 0) {
                 dayHeaders(columnWidth: columnWidth)
                 Rectangle().fill(Tone.line).frame(height: 1)
-                allDayLane(columnWidth: columnWidth)
+                allDayLane(columnWidth: columnWidth, compact: compactHeight)
                 Rectangle().fill(Tone.line).frame(height: 1)
             }
             .frame(width: contentWidth, alignment: .leading)
@@ -717,7 +725,7 @@ private struct CalendarTimeGrid: View {
             Text("UTC\(utcOffset)")
                 .font(.system(size: TextSize.micro, weight: .medium, design: .monospaced))
                 .foregroundStyle(Tone.muted)
-                .frame(width: gutter, height: 55, alignment: .center)
+                .frame(width: gutter, height: max(55, TextSize.scaled(55)), alignment: .center)
                 .help(calendar.timeZone.identifier)
                 .accessibilityLabel("Zeitzone \(calendar.timeZone.identifier)")
             ForEach(dates, id: \.self) { date in
@@ -731,8 +739,26 @@ private struct CalendarTimeGrid: View {
         let selected = calendar.isDate(date, inSameDayAs: selection)
         let today = calendar.isDateInToday(date)
         let sunday = calendar.component(.weekday, from: date) == 1
-        let hour = createHours[date] ?? min(max(preferences.startHour, 0), 23)
-        return ZStack(alignment: .bottomTrailing) {
+        let preferred = min(max(preferences.startHour, 0), 23) * 60
+        let initial = CalendarDateRange.date(on: date, minute: preferred, calendar: calendar)
+            ?? calendar.startOfDay(for: date)
+        let initialTime = calendar.dateComponents([.hour, .minute], from: initial)
+        let minute = selectedMinutes[date] ?? ((initialTime.hour ?? 0) * 60 + (initialTime.minute ?? 0))
+        let slot = CalendarDateRange.date(on: date, minute: minute, calendar: calendar) ?? initial
+        let time = calendarDate(slot, "HH:mm", calendar: calendar)
+
+        func adjust(_ step: Int) {
+            var next = minute + step
+            while (0..<1440).contains(next) {
+                if CalendarDateRange.date(on: date, minute: next, calendar: calendar) != nil {
+                    selectedMinutes[date] = next
+                    return
+                }
+                next += step
+            }
+        }
+
+        return HStack(spacing: 0) {
             Button { select(date) } label: {
                 HStack(alignment: .lastTextBaseline, spacing: 6) {
                     Text(calendarDate(date, "d", calendar: calendar))
@@ -756,32 +782,53 @@ private struct CalendarTimeGrid: View {
             .buttonStyle(RowStyle())
             .accessibilityLabel(calendarDate(date, "EEEE, d. MMMM yyyy", calendar: calendar))
             .accessibilityAddTraits(selected ? .isSelected : [])
-            // Ein Erstellen-Ziel je Tag statt 48 Uhrzeitfeldern: Stunde per Pfeiltasten, Enter legt an.
+            // Derselbe Halbstundentakt wie im Raster, aber nur ein Fokusziel pro Tag.
             Button {
-                if let slot = CalendarDateRange.date(on: date, minute: hour * 60, calendar: calendar) {
-                    create(slot, true)
-                }
+                create(slot, true)
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: TextSize.micro, weight: .bold))
-                    .frame(width: 20, height: 20)
+                    .frame(width: 24, height: 24)
                     .background(Tone.raised, in: Circle())
-                    .overlay { Circle().strokeBorder(Tone.line) }
+                    .overlay { Circle().strokeBorder(Tone.muted) }
             }
             .buttonStyle(.plain)
+            .focusable()
+            .focused($creationFocus, equals: date)
+            .onKeyPress(.upArrow) {
+                adjust(30)
+                return .handled
+            }
+            .onKeyPress(.downArrow) {
+                adjust(-30)
+                return .handled
+            }
+            .onKeyPress(.return) {
+                create(slot, true)
+                return .handled
+            }
             .padding(4)
-            .help("Termin um \(hour):00 Uhr erstellen")
-            .accessibilityLabel("Termin am \(calendarDate(date, "EEEE, d. MMMM", calendar: calendar)) um \(hour):00 Uhr erstellen")
-            .accessibilityHint("Mit den Pfeiltasten die Stunde wählen, dann Enter drücken")
+            .help("Mit ↑ und ↓ die Uhrzeit wählen, dann mit ↵ einen Termin erstellen")
+            .accessibilityLabel("Termin am \(calendarDate(date, "EEEE, d. MMMM", calendar: calendar)) erstellen")
+            .accessibilityValue(time + " Uhr")
+            .accessibilityHint("Mit den Pfeiltasten die Uhrzeit wählen, dann Enter drücken")
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: createHours[date] = min(hour + 1, 23)
-                case .decrement: createHours[date] = max(hour - 1, 0)
+                case .increment: adjust(30)
+                case .decrement: adjust(-30)
                 @unknown default: break
                 }
             }
         }
-        .frame(width: columnWidth, height: 55)
+        .frame(width: columnWidth, height: max(55, TextSize.scaled(55)))
+        .overlay(alignment: .bottomLeading) {
+            if creationFocus == date {
+                Text("↑ ↓ " + time)
+                    .font(.system(size: TextSize.caption, weight: .semibold).monospacedDigit())
+                    .padding(3).background(Tone.canvas, in: RoundedRectangle(cornerRadius: Radius.small))
+                    .foregroundStyle(Tone.ink).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .background(selected ? Tone.wash.opacity(0.35) : Color.clear)
         .overlay(alignment: .leading) { verticalRule }
     }
@@ -793,10 +840,12 @@ private struct CalendarTimeGrid: View {
         return (offset < 0 ? "−" : "+") + hours + (minutes == 0 ? "" : String(format: ":%02d", minutes))
     }
 
-    private func allDayLane(columnWidth: CGFloat) -> some View {
+    private func allDayLane(columnWidth: CGFloat, compact: Bool) -> some View {
         let events = occurrences.filter { !$0.isTimed }
         let spans = CalendarDaySpan.place(events, dates: dates, calendar: calendar)
-        let visibleRows = min(3, (spans.map(\.row).max() ?? -1) + 1)
+        // Bei geringer Höhe bleibt das Zeitraster sichtbar. Der Überlauf öffnet alle Termine.
+        let rowCount = (spans.map(\.row).max() ?? -1) + 1
+        let visibleRows = compact && rowCount > 1 ? 0 : min(3, rowCount)
         let hasOverflow = spans.contains { $0.row >= visibleRows }
         let height = max(31, CGFloat(visibleRows + (hasOverflow ? 1 : 0)) * allDayRowHeight + 8)
         return HStack(spacing: 0) {
@@ -890,13 +939,13 @@ private struct CalendarTimeGrid: View {
 
     @ViewBuilder private func timeCell(_ date: Date, minute: Int) -> some View {
         if let slot = CalendarDateRange.date(on: date, minute: minute, calendar: calendar) {
-            CalendarEmptyCell(label: "Termin erstellen, \(calendarDate(slot, "EEEE, d. MMMM 'um' HH:mm", calendar: calendar))") {
-                create(slot, true)
-            }
-            .dropDestination(for: TaskCalendarDrop.self) { payloads, _ in
-                guard let payload = payloads.first else { return false }
-                return planTask?(payload.taskID, slot) ?? false
-            }
+            Rectangle().fill(.clear).contentShape(Rectangle())
+                .onTapGesture { create(slot, true) }
+                .accessibilityHidden(true)
+                .dropDestination(for: TaskCalendarDrop.self) { payloads, _ in
+                    guard let payload = payloads.first else { return false }
+                    return planTask?(payload.taskID, slot) ?? false
+                }
         } else {
             Rectangle().fill(Tone.line.opacity(0.28))
                 .accessibilityLabel("Diese Uhrzeit entfällt durch die Zeitumstellung")

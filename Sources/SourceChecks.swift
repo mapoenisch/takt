@@ -13,12 +13,19 @@ enum SourceKind: String, CaseIterable {
     }
 
     func isEnabled(in workspace: Workspace) -> Bool {
-        let projects = workspace.projects.filter { $0.connection?.activeSource == true }
         switch self {
         case .mail: return workspace.settings.mail
         case .portalMail: return workspace.settings.portalMailEnabled
-        case .folders: return !workspace.settings.folders.isEmpty || projects.contains { $0.connection?.folderURL != nil }
-        case .github: return projects.contains { $0.connection?.repository != nil }
+        case .folders:
+            return !workspace.settings.folders.isEmpty || workspace.projects.contains {
+                guard let connection = $0.connection else { return false }
+                return connection.scan && connection.folderURL != nil
+            }
+        case .github:
+            return workspace.projects.contains {
+                guard let connection = $0.connection else { return false }
+                return connection.scan && connection.repository != nil
+            }
         }
     }
 }
