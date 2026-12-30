@@ -5,68 +5,71 @@
 *{box-sizing:border-box;margin:0;padding:0}
 .skip{position:absolute;left:8px;top:-60px;z-index:9;background:var(--bern);color:#141414;padding:8px 14px;border-radius:6px;font-weight:700}
 .skip:focus{top:8px}
-body{width:1440px;height:900px;background:var(--rahmen);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--schrift);display:grid;grid-template-columns:200px 1fr 360px;overflow:hidden}
+body{min-height:100vh;background:var(--rahmen);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--schrift);display:grid;grid-template-columns:200px 1fr 360px;overflow-wrap:anywhere}
 .cond{font-family:"Helvetica Neue",sans-serif;font-stretch:condensed;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
-nav{padding:26px 14px;border-right:1px solid #33363B;position:relative}
-nav .marke{font-size:24px;margin-bottom:24px}
-nav a{display:block;padding:7px 10px;color:#B9BCC2;text-decoration:none;font-size:14px;border-radius:3px}
-nav a.an{background:var(--klappe);color:var(--schrift);font-weight:600;box-shadow:inset 3px 0 0 var(--bern)}
-nav .hinweis{position:absolute;bottom:14px;left:14px;font-size:11px;color:#6E7178}
+.seitenleiste{padding:26px 14px;border-right:1px solid #33363B;position:relative}
+.seitenleiste .marke{font-size:24px;margin-bottom:24px}
+.seitenleiste > div:not(.marke,.hinweis){display:block;padding:7px 10px;color:#B9BCC2;text-decoration:none;font-size:14px;border-radius:3px}
+.seitenleiste > div:not(.marke,.hinweis).an{background:var(--klappe);color:var(--schrift);font-weight:600;box-shadow:inset 3px 0 0 var(--bern)}
+.seitenleiste .hinweis{margin:18px 8px;font-size:11px;color:#BEC2CB}
 main{padding:26px 28px}
 .tafel{background:var(--stahl);padding:14px;border-radius:4px;height:100%}
 .tkopf{display:flex;align-items:baseline;gap:18px;padding:4px 6px 14px}
 .tkopf h1{font-size:46px;line-height:1}
 .tkopf span{font-size:22px;color:#C9CBD0}
 .tkopf .uhr{margin-left:auto;font-size:40px;font-variant-numeric:tabular-nums;color:var(--bern)}
-.sp{display:grid;grid-template-columns:110px 1fr 190px 150px 170px;gap:6px;padding:0 6px 6px;font-size:11px;color:#A6A9AF}
-.reihe{display:grid;grid-template-columns:110px 1fr 190px 150px 170px;gap:6px;margin-bottom:6px;position:relative}
-.reihe > div{background:var(--klappe);height:58px;display:flex;align-items:center;padding:0 12px;font-size:24px;position:relative;overflow:hidden}
-.reihe > div:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000;box-shadow:0 1px 0 #2a2a2a}
+.sp{display:grid;grid-template-columns:94px minmax(0,2fr) 1.15fr 1fr 1fr;gap:6px;padding:0 6px 6px;font-size:11px;color:#C9CBD0}
+.reihe{display:grid;grid-template-columns:94px minmax(0,2fr) 1.15fr 1fr 1fr;gap:6px;margin-bottom:6px;position:relative}
+.reihe > div{background:var(--klappe);min-height:58px;display:flex;align-items:center;padding:6px 10px;font-size:21px;position:relative;overflow-wrap:anywhere}
+.reihe > div:after{pointer-events:none;content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000;box-shadow:0 1px 0 #2a2a2a}
 .reihe .zeit{font-variant-numeric:tabular-nums}
 .reihe .kl{font-size:17px}
 .reihe.knapp{box-shadow:-6px 0 0 var(--bern)}
 .reihe.knapp .hin{color:var(--bern)}
 .reihe.ue .hin,.reihe.ue .was{color:#E06A5F}
 .reihe.ue{box-shadow:-6px 0 0 var(--rot)}
-.reihe.weg > div{opacity:.45}
+.reihe.weg > div{color:#ABAFB8}
 aside{padding:26px 28px 0 0}
 .ank{background:var(--stahl);border-radius:4px;padding:14px}
 .ank h2{font-size:30px;margin:0 4px 10px}
 .ein{background:var(--klappe);padding:12px 14px;margin-bottom:6px}
-.ein small{display:block;font-size:11px;color:#A6A9AF;margin-bottom:3px}
+.ein small{display:block;font-size:11px;color:#C9CBD0;margin-bottom:3px}
 .ein b{font-size:15px;font-weight:600;line-height:1.3;display:block}
 .ein.vorn{outline:2px solid var(--bern)}
-.knopf{display:inline-block;margin-top:10px;background:var(--bern);color:#141414;border:0;font:inherit;font-weight:700;padding:7px 14px;border-radius:3px;margin-right:6px;cursor:pointer}
-.knopf.leer{background:none;color:var(--schrift);border:1px solid #5A5D63}
 :focus-visible{outline:2px solid var(--bern);outline-offset:2px}
-@media (max-width:900px){
+body > *{min-width:0}
+@media (max-width:1360px){
  body{width:auto;height:auto;min-height:100vh;display:block;overflow:auto}
- nav{padding:16px}
+ .seitenleiste{padding:16px}
  main{padding:16px}
  .tafel{height:auto}
- .tkopf{flex-wrap:wrap}
+ .tkopf{flex-wrap:wrap;gap:8px}
  .tkopf h1{font-size:32px}
  .tkopf .uhr{font-size:28px;margin-left:0}
- .sp{display:none}
- .reihe{grid-template-columns:70px 1fr;gap:4px}
+ .sp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .reihe{grid-template-columns:76px minmax(0,1fr);gap:4px}
  .reihe > div{height:auto;min-height:44px;font-size:17px}
- .reihe > div:nth-child(n+3){display:none}
+ .reihe > div:nth-child(n+3){grid-column:2;font-size:14px;min-height:26px}
+ .reihe > div:nth-child(3):not(:empty):before{content:"Projekt · ";white-space:pre;color:var(--schrift)}
+ .reihe > div:nth-child(4):not(:empty):before{content:"Quelle · ";white-space:pre;color:var(--schrift)}
+ .reihe > div:empty{min-height:0}
+ .reihe > div:after{display:none}
  aside{padding:16px}
 }
 </style></head><body>
 <a class="skip" href="#main">Zum Inhalt springen</a>
-<nav aria-label="Hauptnavigation">
+<div class="seitenleiste">
  <div class="marke cond">Takt</div>
- <a class="an" href="#main" aria-current="page">Heute</a><a href="#main">Eingang</a><a href="#main">Demnächst</a><a href="#main">Woche</a><a href="#main">Ankunft · 7</a><a href="#main">Dateien</a><a href="#main">Erledigt</a>
- <div class="hinweis">Beispieldaten · Skizze</div>
-</nav>
-<main id="main"><div class="tafel">
+ <div class="an">Heute</div><div>Eingang</div><div>Demnächst</div><div>Woche</div><div>Ankunft · 7</div><div>Dateien</div><div>Erledigt</div>
+ <div class="hinweis">Statische Skizze</div>
+</div>
+<main id="main" tabindex="-1"><div class="tafel">
  <div class="tkopf"><h1 class="cond">Abfahrt</h1><span class="cond">Do 10.12.</span><span class="uhr cond">09:12</span></div>
- <div role="table" aria-label="Tagesplan" style="display:contents"><div class="sp" role="row"><span role="columnheader">Zeit</span><span role="columnheader">Vorgang</span><span role="columnheader">Projekt</span><span role="columnheader">Quelle</span><span role="columnheader">Hinweis</span></div>
+ <div role="table" aria-label="Tagesplan"><div class="sp" role="row"><span role="columnheader">Zeit</span><span role="columnheader">Vorgang</span><span role="columnheader">Projekt</span><span role="columnheader">Quelle</span><span role="columnheader">Hinweis</span></div>
  <div class="reihe weg" role="row"><div class="zeit cond" role="cell">08:30</div><div class="was cond" role="cell">Morgendurchsicht</div><div class="kl cond" role="cell">Routine</div><div class="kl cond" role="cell">Takt</div><div class="hin kl cond" role="cell">Erledigt</div></div><div class="reihe knapp" role="row"><div class="zeit cond" role="cell">09:30</div><div class="was cond" role="cell">Live-Session Modul 4</div><div class="kl cond" role="cell">Weiterbildung</div><div class="kl cond" role="cell">Kalender</div><div class="hin kl cond" role="cell">In 18 min</div></div><div class="reihe ue" role="row"><div class="zeit cond" role="cell">13:00</div><div class="was cond" role="cell">Task Sheet 4.2 abgeben</div><div class="kl cond" role="cell">Weiterbildung</div><div class="kl cond" role="cell">Mail</div><div class="hin kl cond" role="cell">Fällig heute</div></div><div class="reihe" role="row"><div class="zeit cond" role="cell">14:00</div><div class="was cond" role="cell">CRM-Übung HubSpot</div><div class="kl cond" role="cell">Weiterbildung</div><div class="kl cond" role="cell">Notiz</div><div class="hin kl cond" role="cell"></div></div><div class="reihe" role="row"><div class="zeit cond" role="cell">16:30</div><div class="was cond" role="cell">Unterlagen sortieren</div><div class="kl cond" role="cell">Bewerbungen</div><div class="kl cond" role="cell">Ordner</div><div class="hin kl cond" role="cell"></div></div><div class="reihe" role="row"><div class="zeit cond" role="cell">18:00</div><div class="was cond" role="cell">Wochenrückblick</div><div class="kl cond" role="cell">Routine</div><div class="kl cond" role="cell">Codex</div><div class="hin kl cond" role="cell"></div></div></div></div></main>
 <aside aria-label="Ankunft"><div class="ank">
  <h2 class="cond">Ankunft</h2>
- <div class="ein vorn"><small>Apple Mail · 09.12. 14:02</small><b>Rückmeldung zum Gesprächstermin bis Freitag senden</b><button class="knopf" type="button">Einplanen</button><button class="knopf leer" type="button">Quelle</button></div>
+ <div class="ein vorn"><small>Apple Mail · 09.12. 14:02</small><b>Rückmeldung zum Gesprächstermin bis Freitag senden</b></div>
  <div class="ein"><small>Notizen · 09.12. 18:40</small><b>Lernkarten Modul 3 wiederholen</b></div>
  <div class="ein"><small>Apple Mail · 08.12. 11:15</small><b>Rechnung Fitnessstudio prüfen</b></div>
 </div></aside>

@@ -25,19 +25,39 @@ struct ProposalQueue: View {
         case open, deferred
     }
 
+    @ViewBuilder private func filters(open: Int, deferred: Int) -> some View {
+        filterButton("Offen (\(open))", value: .open)
+        filterButton("Zurückgestellt (\(deferred))", value: .deferred)
+    }
+
+    private func filterButton(_ title: String, value: Segment) -> some View {
+        let selected = segment == value
+        return Button {
+            segment = value
+        } label: {
+            Text(title)
+                .font(.system(size: TextSize.small, weight: selected ? .bold : .medium))
+                .foregroundStyle(selected ? Tone.canvas : Tone.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(selected ? Tone.ink : Tone.panel, in: RoundedRectangle(cornerRadius: Radius.control))
+        }
+        .buttonStyle(RowStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     var body: some View {
         let all = store.suggestions
         let open = all.filter { $0.isAvailable(at: now) }
         let deferred = all.filter { !$0.isAvailable(at: now) }
         let visible = segment == .open ? open : deferred
         LazyVStack(alignment: .leading, spacing: 14) {
-            Picker("Vorschläge filtern", selection: $segment) {
-                Text("Offen (\(open.count))").tag(Segment.open)
-                Text("Zurückgestellt (\(deferred.count))").tag(Segment.deferred)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { filters(open: open.count, deferred: deferred.count) }
+                VStack(alignment: .leading, spacing: 4) { filters(open: open.count, deferred: deferred.count) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 350)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Vorschläge filtern")
 
             ProposalReviewList(store: store, proposals: visible, now: now,
                                openProposal: openProposal, openImportedFile: openImportedFile,
@@ -147,6 +167,13 @@ struct ProposalReviewList: View {
         .buttonStyle(ActionStyle(compact: true))
     }
 
+    @ViewBuilder private func entryLabels(_ proposal: Suggestion) -> some View {
+        let entry = proposal.entry
+        Label(proposal.targetEntryID == nil ? entry.kind.title : "Aktualisierung",
+              systemImage: proposal.targetEntryID == nil ? entry.kind.symbol : "arrow.clockwise")
+        Label(entryDate(entry), systemImage: "calendar")
+    }
+
     private func card(_ proposal: Suggestion, proxy: ScrollViewProxy) -> some View {
         let entry = proposal.entry
         let pending = entry.detail?.pending.count ?? 0
@@ -156,10 +183,9 @@ struct ProposalReviewList: View {
                 .font(.system(size: TextSize.heading, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 12) {
-                Label(proposal.targetEntryID == nil ? entry.kind.title : "Aktualisierung",
-                      systemImage: proposal.targetEntryID == nil ? entry.kind.symbol : "arrow.clockwise")
-                Label(entryDate(entry), systemImage: "calendar")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { entryLabels(proposal) }
+                VStack(alignment: .leading, spacing: 4) { entryLabels(proposal) }
             }
             .font(.system(size: TextSize.caption)).foregroundStyle(Tone.muted)
             if let focus = entry.detail?.focus {

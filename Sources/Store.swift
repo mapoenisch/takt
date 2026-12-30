@@ -75,20 +75,26 @@ final class PlannerStore: ObservableObject {
     var current: Workspace { isDemo ? demoData : data }
     var entries: [Entry] { current.entries }
     var projects: [Project] { current.projects }
+    private var suggestionOrder: (day: Date, source: [Suggestion], sorted: [Suggestion])?
+
     var suggestions: [Suggestion] {
-        let today = plannerCalendar.startOfDay(for: .now)
+        let calendar = plannerCalendar
+        let today = calendar.startOfDay(for: .now)
         func rank(_ proposal: Suggestion) -> Int {
             let days = proposal.entry.due.flatMap {
-                plannerCalendar.dateComponents([.day], from: today, to: plannerCalendar.startOfDay(for: $0)).day
+                calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: $0)).day
             }
             let urgency = days.map { (0...3).contains($0) ? (4 - $0) * 4 : 0 } ?? 0
             return (proposal.priorityHint ?? 0) + (proposal.entry.detail?.focus == nil ? 0 : 13) + urgency
         }
-        return current.suggestions.enumerated().sorted {
-            let left = rank($0.element)
-            let right = rank($1.element)
-            return left == right ? $0.offset < $1.offset : left > right
-        }.map(\.element)
+        let proposals = current.suggestions
+        if let cached = suggestionOrder, cached.day == today, cached.source == proposals {
+            return cached.sorted
+        }
+        let ranks = proposals.map(rank)
+        let sorted = proposals.indices.sorted { ranks[$0] > ranks[$1] }.map { proposals[$0] }
+        suggestionOrder = (today, proposals, sorted)
+        return sorted
     }
     var files: [ImportedFile] { data.files }
 
@@ -861,23 +867,26 @@ final class PlannerStore: ObservableObject {
     }
 
     static func newSuggestions(_ suggestions: [Suggestion], in workspace: Workspace) -> [Suggestion] {
+        guard !suggestions.isEmpty else { return [] }
         var existing = Set(workspace.suggestions.map(\.id)).union(workspace.reviewed)
         func fingerprint(_ entry: Entry) -> String {
             let format = entry.timed ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd"
             return [entry.kind.rawValue, entry.title.lowercased(), entry.due.map { displayDate($0, format) } ?? ""]
                 .joined(separator: "|")
         }
+        let openIDs = Set(workspace.entries.lazy.filter { $0.completed == nil }.map(\.id))
+        let projectIDs = Set(workspace.projects.map(\.id))
         var keys = Set((workspace.entries + workspace.suggestions.map(\.entry)).map(fingerprint))
         return suggestions.compactMap { proposal in
             guard existing.insert(proposal.id).inserted else { return nil }
             if PortalMailSignal.isPortal(proposal) { return proposal }
             if let target = proposal.targetEntryID {
-                guard workspace.entries.contains(where: { $0.id == target && $0.completed == nil }) else { return nil }
+                guard openIDs.contains(target) else { return nil }
             } else {
                 guard keys.insert(fingerprint(proposal.entry)).inserted else { return nil }
             }
             var adjusted = proposal
-            if !workspace.projects.contains(where: { $0.id == proposal.entry.project }) { adjusted.entry.project = nil }
+            if let project = proposal.entry.project, !projectIDs.contains(project) { adjusted.entry.project = nil }
             return adjusted
         }
     }
